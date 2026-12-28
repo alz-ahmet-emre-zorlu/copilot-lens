@@ -99,7 +99,7 @@ public class DashboardReporter {
                 recentDays, models, recentModels, sources, recentSources);
     }
 
-    private static String source(CopilotRequest r) {
+    static String source(CopilotRequest r) {
         if ("allx".equals(r.endpoint())) return "allx";
         return switch (r.ide()) {
             case CLI -> "Copilot CLI";

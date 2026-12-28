@@ -146,7 +146,7 @@ See [INSTALL.md](docs/INSTALL.md) for full setup, [USAGE.md](docs/USAGE.md) for 
 | `copilot-lens snapshot` | Persist today's totals to `~/.copilot-lens/snapshots/` |
 | `copilot-lens trend` | ASCII trend chart from stored snapshots |
 | `copilot-lens export json` | JSON export to file |
-| `copilot-lens report` | HTML report to file (includes trend section if snapshots exist) |
+| `copilot-lens report` | Full HTML report with charts, models, score and cost |
 | `copilot-lens init` | Write `./config.properties` in cwd (idempotent) |
 | `copilot-lens install` | Copy wrapper to `~/.local/bin` and update PATH |
 

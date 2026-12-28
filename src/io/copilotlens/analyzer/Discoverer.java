@@ -36,11 +36,12 @@ public class Discoverer {
                 .max(Comparator.comparingInt(CopilotRequest::inputTokens));
         biggest.ifPresent(r -> findings.add(new Finding(
                 "Largest single request",
-                String.format("%s -- %,d input tokens (session max). " +
-                              "Consider narrowing the context.", r.timestamp(), r.inputTokens()),
+                String.format(Locale.ROOT, "%s -- %,d input tokens (session max). " +
+                              "Consider narrowing the context.",
+                              r.timestamp().toLocalDate(), r.inputTokens()),
                 r.inputTokens() / 1000.0)));
 
-        // 2) Most-frequent workspace file in context
+        // 2) Most-active workspace
         Map<String, Integer> workspaceFreq = requests.stream()
                 .map(CopilotRequest::workspaceHint)
                 .filter(Objects::nonNull)
@@ -48,9 +49,8 @@ public class Discoverer {
         workspaceFreq.entrySet().stream()
                 .max(Map.Entry.comparingByValue())
                 .ifPresent(e -> findings.add(new Finding(
-                        "Most-frequent context file",
-                        String.format("%s -- appeared in %d requests. " +
-                                      "File may be heavy; try closing it in your IDE.", e.getKey(), e.getValue()),
+                        "Most-active workspace",
+                        String.format(Locale.ROOT, "%s -- %,d VS Code requests.", e.getKey(), e.getValue()),
                         e.getValue() * 1.0)));
 
         // 3) Low signal/noise requests — REPLACED with latency proxy.
@@ -79,7 +79,7 @@ public class Discoverer {
         if (avg > 3000) {
             findings.add(new Finding(
                     "High average prompt size",
-                    String.format("%,.0f tokens/request on average. " +
+                    String.format(Locale.ROOT, "%,.0f tokens/request on average. " +
                                   "Reduce open files in IDE; close .md files.", avg),
                     avg / 500.0));
         }

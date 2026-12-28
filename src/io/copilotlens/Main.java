@@ -131,7 +131,7 @@ public class Main {
         // Default run is console-only — avoids Windows auto-opening the file.
         if (params.command == Args.Command.REPORT) {
             Path htmlOut = Paths.get("copilot-lens-report.html");
-            new HtmlReporter().write(report, htmlOut);
+            new HtmlReporter().write(report, score, days, htmlOut);
             System.out.println("HTML report: " + htmlOut.toAbsolutePath());
         }
     }
@@ -519,6 +519,14 @@ public class Main {
             printCostTable("monthly", estimator.aggregateMonthly(costs));
         } else {
             printCostTable("daily", estimator.aggregateDaily(costs));
+        }
+        java.util.Map<String, Long> unpriced = estimator.unpriced(requests);
+        if (!unpriced.isEmpty()) {
+            System.out.println();
+            System.out.println("Counted as $0 (no price; local models like allianz-coder have none).");
+            System.out.println("Set cost.input.<model> and cost.output.<model> to price them:");
+            unpriced.forEach((model, tokens) -> System.out.printf("  %-30s %s tokens%n",
+                    model, DashboardReporter.compact(tokens)));
         }
     }
 

@@ -9,6 +9,7 @@ import com.google.gson.JsonParser;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
@@ -98,7 +99,7 @@ public class VsCodeChatParser implements LogParser {
         String title = string(state, "customTitle");
         // workspaceStorage/<hash>/chatSessions/<file>
         Path parent = file.toAbsolutePath().getParent().getParent();
-        String workspace = parent == null ? null : String.valueOf(parent.getFileName());
+        String workspace = parent == null ? null : workspaceName(parent);
 
         for (JsonElement turn : array(state, "requests")) {
             addTurn(out, object(turn), sessionId, title, workspace);
@@ -150,6 +151,23 @@ public class VsCodeChatParser implements LogParser {
                         tools.size(), title != null ? title : truncate(prompt), workspace, model,
                         PROVIDER, null, source, sessionId, agent, truncate(prompt), truncate(answer), tools));
             }
+        }
+    }
+
+    /** The folder name from {@code workspace.json}; windows without a folder have none. */
+    private static String workspaceName(Path storageDir) {
+        Path meta = storageDir.resolve("workspace.json");
+        if (!Files.isRegularFile(meta)) return null;
+        try {
+            JsonObject json = object(read(meta));
+            String uri = string(json, "folder");
+            if (uri == null) uri = string(json, "workspace");
+            if (uri == null) return null;
+            String path = URLDecoder.decode(uri.replace("+", "%2B"), StandardCharsets.UTF_8)
+                    .replaceAll("/+$", "");
+            return path.substring(path.lastIndexOf('/') + 1).replaceAll("\\.code-workspace$", "");
+        } catch (IOException | IllegalArgumentException e) {
+            return null;
         }
     }
 

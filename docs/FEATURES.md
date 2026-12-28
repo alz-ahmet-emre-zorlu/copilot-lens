@@ -52,6 +52,7 @@ Copilot CLI sessions are not cached. The first run parses all chat sessions and 
 - Self-contained (no external CSS/JS)
 - Dark mode via `prefers-color-scheme`
 - Mobile-responsive grid
+- Inline SVG charts with legends (stacked daily bars, donuts)
 - Open in any browser
 
 ### JSON (`copilot-lens export json`)
@@ -110,7 +111,7 @@ Weekly Trend (last 8 of 47 snapshots)
   2026-W34  ##################################################  152 req   82,991 tok
 ```
 
-The HTML report (`copilot-lens report`) automatically embeds the daily trend section when one or more snapshots exist; if none exist yet, a hint to run `snapshot` is shown in its place.
+The HTML report (`copilot-lens report`) computes its own daily trend from the logs and does not use snapshots.
 
 ## 8. Shell Wrappers
 

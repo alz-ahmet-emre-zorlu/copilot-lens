@@ -54,7 +54,7 @@ Daily trend of requests over time. Useful for weekly/monthly review.
 
 Finds optimization opportunities:
 - Largest single request (and what to do about it)
-- Most-frequent-context-file (close it in IDE)
+- Most-active workspace (folder name, VS Code)
 - Low signal/noise (latency proxy: heavy input, short round-trip)
 - Bloated summary ratio (chat-session data)
 - Workspace repetition (chat-session data)
@@ -112,13 +112,17 @@ cat copilot-lens-export.json | jq '.requests[] | select(.inputTokens > 1000)'
 
 ### `copilot-lens report`
 
-Writes HTML report to `copilot-lens-report.html`. Open in any browser. Dark mode auto-detected. Includes:
-- KPI grid (requests, tokens, max)
-- Effectiveness Score card (5 categories + tips)
-- Cumulative Tokens by IDE (line chart)
-- Model Distribution (donut)
-- Daily Trend (bar chart + table)
-- Top 10 Most Expensive Requests
+Writes HTML report to `copilot-lens-report.html` in the current directory. Self-contained, dark mode auto-detected. Every chart has a legend; hover a bar for the exact value. Includes:
+- Summary cards (requests, tokens, daily average, recent days, premium requests, estimated cost, score)
+- Daily tokens by model and by source, daily requests by source (weekly beyond 120 days)
+- Donuts and a table for models and sources
+- Last N days (`--days=N`)
+- Effectiveness Score breakdown
+- Estimated API cost per month
+- Requests by hour of day
+- 10 largest requests
+
+It is built from the logs, so no snapshots are needed.
 
 ### `copilot-lens score`
 
@@ -155,10 +159,13 @@ copilot-lens cost --period=weekly
 copilot-lens cost --period=monthly
 ```
 
+Prices are vendor list prices (input, output, cached input) built into `CostEstimator`; long-context surcharges are ignored. Models without a price, such as the local `allianz-coder`, count as $0 and are listed under the table.
+
 Override pricing via config:
 ```properties
 cost.input.gpt-4o=2.50
 cost.output.gpt-4o=10.00
+cost.cached.gpt-4o=1.25
 ```
 
 ### `copilot-lens init`

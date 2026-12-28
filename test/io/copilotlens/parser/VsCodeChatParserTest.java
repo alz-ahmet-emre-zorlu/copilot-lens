@@ -27,6 +27,9 @@ public class VsCodeChatParserTest {
                         + "{\"timestamp\":1750000002000,\"modelId\":\"m1\"}]}}}",
                 "{\"kind\":1,\"k\":[\"requ"));
 
+        Files.writeString(dir.getParent().resolve("workspace.json"),
+                "{\"folder\":\"file:///c%3A/dev/my%20app\"}");
+
         List<Path> found = VsCodeChatParser.findSessions(user);
         check(found.equals(List.of(session)), "found " + found);
 
@@ -42,6 +45,7 @@ public class VsCodeChatParserTest {
                 "turn total is not a single-call output: " + report.avgOutputTokens());
         check(last.inputTokens() == 500 && last.outputTokens() == 40, "turn tokens on last record");
         check("m1".equals(last.model()), "model " + last.model());
+        check("my app".equals(last.workspaceHint()), "workspace " + last.workspaceHint());
         check("hi".equals(last.promptText()) && "final".equals(last.responseText()),
                 "text " + last.responseText());
         check(last.toolsUsed().size() == 3, "every call counts: " + last.toolsUsed());
