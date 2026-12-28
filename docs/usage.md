@@ -31,10 +31,12 @@ All of them accept the same arguments.
 
 ### `copilot-lens` (default)
 
-Single-shot report. Console output only.
+Short summary: all-time totals, the last 7 days, token usage per model and the Effectiveness Score. Console output only.
 
 ```bash
 copilot-lens                                # auto-detect IDE
+copilot-lens --days=30                      # longer recent window (max 90)
+copilot-lens --full                         # add the detailed report
 copilot-lens --ide=idea                     # force IntelliJ
 copilot-lens --ide=vscode                   # force VSCode
 copilot-lens --log=/path/to/custom.log      # manual log file
@@ -42,7 +44,7 @@ copilot-lens --log=/path/to/custom.log      # manual log file
 
 ### `copilot-lens gain`
 
-Alias for default behavior; matches RTK's `gain` naming.
+Daily request history; matches RTK's `gain` naming.
 
 ### `copilot-lens gain --history`
 
@@ -120,11 +122,11 @@ Writes HTML report to `copilot-lens-report.html`. Open in any browser. Dark mode
 
 ### `copilot-lens score`
 
-Prints the 0–100 Effectiveness Score with all 5 categories and improvement tips. Useful as a daily check without the full HTML report. Mirrors the score card in the HTML report.
+Prints the 0–100 Effectiveness Score with all 5 categories and improvement tips. Useful as a daily check without the full HTML report. Mirrors the score card in the HTML report. The calculation is described in the [README](../README.md#effectiveness-score).
 
 ### `copilot-lens mcp` (Windows only for invocation counts)
 
-Lists configured MCP servers and how many times each was invoked across your chat sessions. Helps identify MCP servers you configured but never use.
+Lists configured MCP servers (including `~/.copilot/mcp-config.json`) and how many times each was called in Copilot CLI and VS Code chat sessions. Helps identify MCP servers you configured but never use.
 
 ### `copilot-lens search "<query>"` (Windows only for full coverage)
 
@@ -176,7 +178,8 @@ Equivalent to the old `./install.sh`, but goes through the standard wrapper so o
 | `--ide=vscode\|idea\|cursor\|windsurf\|cli\|auto` | `auto` | Data source (auto = latest IDE log plus CLI and VS Code chat sessions) |
 | `--log=<path>` | (auto) | Manual log file path |
 | `--period=daily\|weekly\|monthly` | `daily` | Trend grouping (used by `trend`) |
-| `--days=N` | `30` | How many recent buckets to show (used by `trend`) |
+| `--days=N` | `7` summary, `30` trend | Recent window of the summary (max 90) / trend buckets |
+| `--full` | off | Detailed report after the summary |
 | `--no-ansi` | off | Disable colored output |
 | `--help`, `-h` | off | Show help |
 
@@ -223,17 +226,17 @@ Full step-by-step instructions for VSCode, IntelliJ, Cursor, and Windsurf (menu 
 ### Console Dashboard
 
 ```
-Overall Usage
-----------------------------------------------------------------
-  Request count     47 (each = 1 premium request)
-  Total input tok   18,432
-  Total output tok  6,891
-  ...
+  ALL TIME  2026-10-01 to 2026-12-28, active on 63 of 89 days
+  ────────────────────────────────────────────────────────────────────────
+  Requests          1,240
+  Total tokens      8.4M  (input 8.1M + output 310.2K)
+  Per active day    133.3K tokens, 19 requests
+  Premium requests  42 (Copilot CLI)
 ```
 
-- **Request count** = your actual GitHub premium requests consumed
-- **Input/output tokens** = BPE token counts via jtokkit (GPT-4 encoding)
-- Numbers approximate server-side count by ~5%
+- **Requests** = model calls; this is not the premium request count. **Premium requests** is what Copilot CLI reports.
+- **Tokens** come from Copilot's own usage data where available, otherwise from a BPE count of the logged request body. See the data sources table in the [README](../README.md#data-sources).
+- **Active on N of M days** = days with activity out of the calendar span.
 
 ### HTML Report
 

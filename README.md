@@ -134,7 +134,11 @@ See [INSTALL.md](docs/INSTALL.md) for full setup, [USAGE.md](docs/USAGE.md) for 
 
 | Command | What |
 |---------|------|
-| `copilot-lens` | Single-shot report (console only) |
+| `copilot-lens` | Summary: all-time totals, last 7 days, models, score |
+| `copilot-lens --days=30` | Same summary with a 30-day window (max 90) |
+| `copilot-lens --full` | Summary plus details: CLI cache/premium, daily trend, latency, top requests, hours, score breakdown |
+| `copilot-lens score` | Effectiveness Score breakdown and tips |
+| `copilot-lens mcp` | Configured MCP servers and how often each was called |
 | `copilot-lens gain --history` | Daily usage trend |
 | `copilot-lens discover` | Optimization findings |
 | `copilot-lens watch` | Live monitoring |
@@ -144,6 +148,28 @@ See [INSTALL.md](docs/INSTALL.md) for full setup, [USAGE.md](docs/USAGE.md) for 
 | `copilot-lens report` | HTML report to file (includes trend section if snapshots exist) |
 | `copilot-lens init` | Write `./config.properties` in cwd (idempotent) |
 | `copilot-lens install` | Copy wrapper to `~/.local/bin` and update PATH |
+
+## Reading the summary
+
+- **active on N of M days**: N counts the days that have at least one request. M is the calendar span from the first to the last request, so the usage does not have to be consecutive.
+- **Per active day**: all-time totals divided by N. **Daily avg** under the recent days divides by the active days in that window.
+- Model names containing `allianz-coder` (for example `Allianz1234/allianz-coder`) are merged into `allianz-coder`.
+
+## Effectiveness Score
+
+0 to 100: five categories of 20 points each. Linear categories give `20 × value / target`, rounded, capped at 20.
+
+| Category | Measured value | Scoring |
+|---|---|---|
+| Prompt Quality | Average character count of the prompts typed in VS Code chat (log summaries and tool rounds are not counted) | 100+ = 20, 50 to 99 = 15, 20 to 49 = 10, under 20 = 5 |
+| Tool Utilization | Number of tool calls (Copilot CLI and VS Code chat) | linear, 3,000 calls = 20 (1,500 = 10) |
+| Efficiency | Share of Copilot CLI input tokens served from the prompt cache. Models that never report cached tokens are left out | linear, 90% = 20 |
+| MCP Utilization | Configured MCP servers that were called at least once | linear, used / configured |
+| Engagement | Days with activity in the last 30 days | linear, 20 days = 20 |
+
+A category without data gets a neutral 10 (Prompt Quality, Efficiency, MCP Utilization). Tool calls are counted over all time, so heavy users reach 20 quickly.
+
+MCP servers are read from `~/.copilot/mcp-config.json`, `~/.vscode/mcp.json`, `%APPDATA%\Code\User\mcp.json`, `%APPDATA%\Code - Insiders\User\mcp.json`, `./.vscode/mcp.json` and `./.github/copilot/mcp.json`; a server listed in more than one file counts once.
 
 ## IDE Auto-Detection
 
@@ -196,9 +222,11 @@ copilot-lens/
 │   │   ├── TokenCounter.java       BPE token counting (jtokkit)
 │   │   ├── StatsAggregator.java    Summary statistics
 │   │   ├── Discoverer.java         Optimization findings
+│   │   ├── EffectivenessScorer.java 0-100 score
 │   │   └── LogCache.java           Parsed results per unchanged file
 │   ├── reporter/
-│   │   ├── CliReporter.java        Terminal output (ANSI)
+│   │   ├── DashboardReporter.java  Default summary view
+│   │   ├── CliReporter.java        Detail, watch and score views
 │   │   ├── HtmlReporter.java       HTML report
 │   │   └── JsonReporter.java       JSON export
 │   └── watch/

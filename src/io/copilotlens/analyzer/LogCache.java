@@ -29,7 +29,7 @@ import java.util.Map;
 public class LogCache {
 
     /** Bump when a parser change makes cached records wrong. */
-    private static final int VERSION = 5;
+    private static final int VERSION = 6;
 
     private record Entry(long size, long mtime, List<CopilotRequest> requests) {}
 

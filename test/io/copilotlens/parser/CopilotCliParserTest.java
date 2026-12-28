@@ -23,6 +23,8 @@ public class CopilotCliParserTest {
                     message("c", 7, "03:00"),
                     message("c", 7, "03:00"),
                     message("d", 3, "03:01"),
+                    "{\"type\":\"tool.execution_start\",\"data\":{\"toolName\":\"query\","
+                            + "\"mcpServerName\":\"postgres-mcp\"}}",
                     "{\"type\":\"assistant.message\",\"data\":{"));
 
             List<CopilotRequest> r = new CopilotCliParser().parse(tmp, "session-1");
@@ -34,6 +36,8 @@ public class CopilotCliParserTest {
                     && r.get(1).aggregate().cacheReadTokens() == 1400, "delta " + r.get(1));
             check(r.get(2).requestCount() == 2 && r.get(2).inputTokens() == 0
                     && r.get(2).outputTokens() == 10, "open tail " + r.get(2));
+            check(r.get(2).toolsUsed().equals(List.of("mcp:postgres-mcp/query")),
+                    "tools " + r.get(2).toolsUsed());
             System.out.println("CopilotCliParserTest OK");
         } finally {
             Files.deleteIfExists(tmp);

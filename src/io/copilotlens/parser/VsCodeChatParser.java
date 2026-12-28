@@ -17,9 +17,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
  * Reads VS Code chat sessions ({@code chatSessions/<id>.jsonl} or the older
@@ -254,26 +252,19 @@ public class VsCodeChatParser implements LogParser {
         return sb.length() == 0 ? null : sb.toString();
     }
 
+    /** One entry per tool call; MCP calls are written as {@code mcp:<server>/<tool>}. */
     private static List<String> toolNames(JsonArray response) {
-        Set<String> tools = new LinkedHashSet<>();
+        List<String> tools = new ArrayList<>();
         for (JsonElement element : response) {
             JsonObject part = object(element);
             if (!"toolInvocationSerialized".equals(string(part, "kind"))) continue;
-            String name = string(part, "originMessage");
-            if (name == null) name = string(object(part.get("invocationMessage")), "value");
-            if (name != null && !name.isBlank()) tools.add(normalizeToolName(name));
+            String name = string(part, "toolId");
+            if (name == null) continue;
+            JsonObject source = object(part.get("source"));
+            tools.add("mcp".equals(string(source, "type"))
+                    ? "mcp:" + string(source, "label") + "/" + name : name);
         }
-        return new ArrayList<>(tools);
-    }
-
-    private static String normalizeToolName(String raw) {
-        int idx = raw.indexOf(" (MCP Server)");
-        if (idx > 0) return raw.substring(0, idx).trim();
-        if (raw.startsWith("Reading ") || raw.startsWith("Creating ") || raw.startsWith("Editing ")) {
-            return raw.split("\\s+", 2)[0].toLowerCase();
-        }
-        if (raw.startsWith("Searching ")) return "search";
-        return raw.length() > 40 ? raw.substring(0, 40) : raw;
+        return tools;
     }
 
     private static void append(StringBuilder sb, String text) {

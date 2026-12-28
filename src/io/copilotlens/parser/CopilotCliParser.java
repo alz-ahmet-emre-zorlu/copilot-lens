@@ -33,7 +33,11 @@ import java.util.stream.Stream;
 public class CopilotCliParser {
 
     /** A call to a custom-endpoint model ({@code vendor/model}). */
-    public record CustomCall(LocalDateTime timestamp, String model) {}
+    public record CustomCall(LocalDateTime timestamp, String model) {
+        public CustomCall {
+            model = CopilotRequest.normalizeModel(model);
+        }
+    }
 
     private final List<CustomCall> customCalls = new ArrayList<>();
 
@@ -74,6 +78,7 @@ public class CopilotCliParser {
         Map<String, Double> previousCost = new HashMap<>();
         Map<String, Call> pending = new LinkedHashMap<>();
         String cwd = null;
+        List<String> tools = new ArrayList<>();
         int lineNo = 0;
 
         // InputStreamReader replaces malformed bytes instead of failing the file.
@@ -83,7 +88,8 @@ public class CopilotCliParser {
             while ((line = reader.readLine()) != null) {
                 lineNo++;
                 if (!line.contains("\"session.start\"") && !line.contains("\"session.shutdown\"")
-                        && !line.contains("\"assistant.message\"")) continue;
+                        && !line.contains("\"assistant.message\"")
+                        && !line.contains("\"tool.execution_start\"")) continue;
                 JsonObject event;
                 try {
                     event = JsonParser.parseString(line).getAsJsonObject();
@@ -97,6 +103,12 @@ public class CopilotCliParser {
                 if ("session.start".equals(type)) {
                     JsonObject context = object(data, "context");
                     if (context != null) cwd = string(context, "cwd");
+                    continue;
+                }
+                if ("tool.execution_start".equals(type)) {
+                    String tool = string(data, "toolName");
+                    String server = string(data, "mcpServerName");
+                    if (tool != null) tools.add(server == null ? tool : "mcp:" + server + "/" + tool);
                     continue;
                 }
                 LocalDateTime ts = time(string(event, "timestamp"));
@@ -144,38 +156,43 @@ public class CopilotCliParser {
                         if (d[0] == 0 && d[1] == 0 && d[2] == 0) continue;
                         result.add(record(ts, sessionId, cwd, model,
                                 clamp(d[1]), clamp(d[2]),
-                                new CopilotRequest.Aggregate(clamp(d[0]), d[3], d[4], dCost)));
+                                new CopilotRequest.Aggregate(clamp(d[0]), d[3], d[4], dCost), tools));
+                        tools = new ArrayList<>();
                     }
                 }
             }
         }
 
-        addPending(result, pending.values(), sessionId, cwd);
+        addPending(result, pending.values(), sessionId, cwd, tools);
         return result;
     }
 
     private void addPending(List<CopilotRequest> result, Iterable<Call> calls,
-                            String sessionId, String cwd) {
+                            String sessionId, String cwd, List<String> tools) {
         record Key(LocalDate day, String model) {}
         Map<Key, List<Call>> groups = new LinkedHashMap<>();
         for (Call c : calls) {
             String model = c.model == null ? "unknown" : c.model;
             groups.computeIfAbsent(new Key(c.ts.toLocalDate(), model), k -> new ArrayList<>()).add(c);
         }
+        List<String> remaining = new ArrayList<>(tools);
         groups.forEach((key, list) -> {
             long out = list.stream().mapToLong(c -> c.out).sum();
             result.add(record(list.get(list.size() - 1).ts, sessionId, cwd, key.model(),
-                    0, clamp(out), new CopilotRequest.Aggregate(list.size(), 0, 0, 0)));
+                    0, clamp(out), new CopilotRequest.Aggregate(list.size(), 0, 0, 0),
+                    new ArrayList<>(remaining)));
+            remaining.clear();
         });
     }
 
     private static CopilotRequest record(LocalDateTime ts, String sessionId, String cwd,
                                          String model, int in, int out,
-                                         CopilotRequest.Aggregate aggregate) {
+                                         CopilotRequest.Aggregate aggregate,
+                                         List<String> tools) {
         String shortId = sessionId.length() > 8 ? sessionId.substring(0, 8) : sessionId;
         return new CopilotRequest(ts, CopilotRequest.Ide.CLI, "copilot-cli/session", in, out,
                 0, "Copilot CLI session " + shortId, cwd, model, null, null,
-                CopilotRequest.TokenSource.REPORTED, sessionId, null, null, null, null, aggregate);
+                CopilotRequest.TokenSource.REPORTED, sessionId, null, null, null, tools, aggregate);
     }
 
     private static LocalDateTime time(String iso) {

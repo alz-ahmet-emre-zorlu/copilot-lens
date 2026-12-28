@@ -44,6 +44,16 @@ public record CopilotRequest(
 ) {
     public enum Ide { VSCODE, INTELLIJ, CURSOR, WINDSURF, CLI }
 
+    public CopilotRequest {
+        model = normalizeModel(model);
+    }
+
+    /** The same model is logged with and without its custom-endpoint vendor prefix. */
+    public static String normalizeModel(String model) {
+        return model != null && model.toLowerCase(java.util.Locale.ROOT).contains("allianz-coder")
+                ? "allianz-coder" : model;
+    }
+
     /** Cache tokens are part of inputTokens, not in addition to it. */
     public record Aggregate(int requests, long cacheReadTokens, long cacheWriteTokens,
                             double premiumRequests) {}

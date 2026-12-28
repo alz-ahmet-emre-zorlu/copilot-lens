@@ -17,6 +17,9 @@ public class VsCodeChatParserTest {
                         + "\"modelId\":\"customendpoint/x/m1\",\"message\":{\"text\":\"hi\"},\"response\":[]}]}",
                 "{\"kind\":2,\"k\":[\"requests\",0,\"response\"],\"v\":[{\"value\":\"draft\"}]}",
                 "{\"kind\":2,\"k\":[\"requests\",0,\"response\"],\"i\":0,\"v\":[{\"value\":\"final\"}]}",
+                "{\"kind\":2,\"k\":[\"requests\",0,\"response\"],\"v\":[" + tool("copilot_readFile", "internal", "Built-In")
+                        + "," + tool("copilot_readFile", "internal", "Built-In")
+                        + "," + tool("mcp_x_query", "mcp", "microsoft/playwright-mcp") + "]}",
                 "{\"kind\":1,\"k\":[\"requests\",0,\"promptTokens\"],\"v\":500}",
                 "{\"kind\":1,\"k\":[\"requests\",0,\"completionTokens\"],\"v\":40}",
                 "{\"kind\":1,\"k\":[\"requests\",0,\"result\"],\"v\":{\"metadata\":{\"toolCallRounds\":["
@@ -41,11 +44,21 @@ public class VsCodeChatParserTest {
         check("m1".equals(last.model()), "model " + last.model());
         check("hi".equals(last.promptText()) && "final".equals(last.responseText()),
                 "text " + last.responseText());
+        check(last.toolsUsed().size() == 3, "every call counts: " + last.toolsUsed());
+        check(io.copilotlens.detector.McpScanner.invocations(requests)
+                .equals(java.util.Map.of("microsoftplaywrightmcp", 1)), "mcp calls " + last.toolsUsed());
+        check("allianz-coder".equals(CopilotRequest.normalizeModel("Allianz1234/allianz-coder")),
+                "vendor prefix merged");
 
         try (var files = Files.walk(user)) {
             files.sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
         }
         System.out.println("VsCodeChatParserTest OK");
+    }
+
+    private static String tool(String id, String type, String label) {
+        return "{\"kind\":\"toolInvocationSerialized\",\"toolId\":\"" + id
+                + "\",\"source\":{\"type\":\"" + type + "\",\"label\":\"" + label + "\"}}";
     }
 
     private static void check(boolean ok, String message) {

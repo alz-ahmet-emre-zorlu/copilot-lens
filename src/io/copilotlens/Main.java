@@ -21,6 +21,7 @@ import io.copilotlens.parser.VsCodeForkParser;
 import io.copilotlens.parser.VsCodeParser;
 import io.copilotlens.parser.VsCodeChatParser;
 import io.copilotlens.reporter.CliReporter;
+import io.copilotlens.reporter.DashboardReporter;
 import io.copilotlens.reporter.HtmlReporter;
 import io.copilotlens.reporter.JsonReporter;
 import io.copilotlens.snapshot.Snapshot;
@@ -41,8 +42,8 @@ import java.util.Locale;
  * copilot-lens CLI entry point.
  *
  * Commands (RTK feature parity):
- *   copilot-lens                  One-shot report (console only)
- *   copilot-lens gain             Usage summary
+ *   copilot-lens                  One-shot summary (console only; --full for details)
+ *   copilot-lens gain             Daily request history
  *   copilot-lens gain --history   Daily history trend
  *   copilot-lens discover         Most expensive patterns
  *   copilot-lens watch            Live terminal dashboard
@@ -57,13 +58,19 @@ import java.util.Locale;
  *   --ide=vscode|idea|auto   IDE selection (default: auto)
  *   --log=<path>             Manual log file
  *   --period=daily|weekly|monthly   Trend grouping (default: daily)
- *   --days=N                 How many recent buckets to show (default: 30)
+ *   --days=N                 Summary window (default: 7) / trend buckets (default: 30)
+ *   --full                   Detailed report after the summary
  *   --no-ansi                Disable color
  *   --help                   Help
  */
 public class Main {
 
     public static void main(String[] args) {
+        // The JVM default is the ANSI code page on Windows (cp1254), which garbles
+        // box characters and non-ASCII prompt titles.
+        System.setOut(new java.io.PrintStream(new java.io.BufferedOutputStream(
+                new java.io.FileOutputStream(java.io.FileDescriptor.out)), true,
+                java.nio.charset.StandardCharsets.UTF_8));
         try {
             Args params = Args.parse(args);
 
@@ -108,8 +115,16 @@ public class Main {
 
         if (params.history || params.command == Args.Command.GAIN) {
             cli.printHistory(report);
-        } else {
-            cli.print(report);
+            return;
+        }
+
+        EffectivenessScorer.Score score = score(requests);
+        DashboardReporter dashboard = new DashboardReporter(!params.noAnsi);
+        int days = params.daysSet ? Math.max(1, Math.min(90, params.days)) : 7;
+        dashboard.print(DashboardReporter.summarize(requests, LocalDate.now(), days), score);
+        if (params.full) {
+            cli.printDetails(report);
+            cli.printScore(score);
         }
 
         // Only write HTML when 'report' command is explicitly used.
@@ -119,13 +134,13 @@ public class Main {
             new HtmlReporter().write(report, htmlOut);
             System.out.println("HTML report: " + htmlOut.toAbsolutePath());
         }
+    }
 
-        // P1.2: append the Effectiveness Score section (categories + tips).
+    private static EffectivenessScorer.Score score(List<CopilotRequest> requests) {
         List<String> configuredMcps;
         try { configuredMcps = new McpScanner().configuredNames(); }
         catch (NoClassDefFoundError | Exception e) { configuredMcps = List.of(); }
-        EffectivenessScorer.Score score = new EffectivenessScorer().score(requests, configuredMcps);
-        cli.printScore(score);
+        return new EffectivenessScorer().score(requests, configuredMcps);
     }
 
     /**
@@ -374,14 +389,7 @@ public class Main {
      * runReport, but stops at printScore so the full report doesn't repeat.
      */
     static void runScore(Args params) throws Exception {
-        List<CopilotRequest> requests = loadRequests(params);
-
-        List<String> configuredMcps;
-        try { configuredMcps = new McpScanner().configuredNames(); }
-        catch (NoClassDefFoundError | Exception e) { configuredMcps = List.of(); }
-        EffectivenessScorer.Score score =
-                new EffectivenessScorer().score(requests, configuredMcps);
-        new CliReporter(!params.noAnsi).printScore(score);
+        new CliReporter(!params.noAnsi).printScore(score(loadRequests(params)));
     }
 
     /**
@@ -391,11 +399,7 @@ public class Main {
     static void runMcp(Args params) throws Exception {
         List<CopilotRequest> requests = loadRequests(params);
 
-        java.util.Map<String, Integer> invoked = new java.util.TreeMap<>();
-        for (CopilotRequest r : requests) {
-            if (r.toolsUsed() == null) continue;
-            for (String t : r.toolsUsed()) invoked.merge(t, 1, Integer::sum);
-        }
+        java.util.Map<String, Integer> invoked = McpScanner.invocations(requests);
 
         List<McpScanner.McpServer> servers = new McpScanner().scanAll();
         System.out.println("Configured MCP servers");
@@ -404,35 +408,18 @@ public class Main {
             System.out.println("  (none configured)");
             System.out.println();
             System.out.println("Add MCP server entries to one of:");
+            System.out.println("  ~/.copilot/mcp-config.json");
             System.out.println("  ~/.vscode/mcp.json");
             System.out.println("  %APPDATA%\\Code\\User\\mcp.json");
             System.out.println("  <project>/.vscode/mcp.json");
             return;
         }
         for (McpScanner.McpServer s : servers) {
-            int count = mcpInvokeCount(s.name(), invoked);
+            int count = invoked.getOrDefault(McpScanner.key(s.name()), 0);
             String suffix = count == 0 ? "(unused)" : "invoked " + count + "x";
             String src = s.sourceFile() != null ? s.sourceFile().getFileName().toString() : "?";
             System.out.printf("  %-20s %-30s %s%n", s.name(), src, suffix);
         }
-    }
-
-    /**
-     * Fuzzy match an MCP config name against a set of used tool names.
-     * Case-insensitive, strip {@code -_ } so {@code bitbucket-server}
-     * matches {@code bitbucketserver} or vice versa.
-     */
-    private static int mcpInvokeCount(String cfg, java.util.Map<String, Integer> used) {
-        String cfgKey = cfg.toLowerCase(java.util.Locale.ROOT).replaceAll("[-_\\s]", "");
-        int total = 0;
-        for (var e : used.entrySet()) {
-            String uKey = e.getKey().toLowerCase(java.util.Locale.ROOT)
-                    .replaceAll("[-_\\s]", "");
-            if (uKey.contains(cfgKey) || cfgKey.contains(uKey)) {
-                total += e.getValue();
-            }
-        }
-        return total;
     }
 
     /**
@@ -681,8 +668,8 @@ public class Main {
               copilot-lens [command] [options]
 
             Commands:
-              (none)           One-shot report (console only)
-              gain             Usage summary
+              (none)           Summary: totals, last 7 days, models, score
+              gain             Daily request history
               gain --history   Daily history trend
               discover         Find most expensive usage patterns
               watch            Live monitoring (RTK 'watch' style)
@@ -702,7 +689,9 @@ public class Main {
               --ide=vscode|idea|cursor|windsurf|cli|auto   IDE selection (default: auto)
               --log=<path>             Manual log file
               --period=daily|weekly|monthly   Trend grouping (default: daily)
-              --days=N                 How many recent buckets to show (default: 30)
+              --days=N                 Summary window (default: 7) / trend buckets (default: 30)
+              --full                   Detailed report: CLI cache/premium, trend, latency,
+                                       top requests, hours, score details
               --limit=N                Max search hits (default: 20)
               --out=<path>             Output file (export sft)
               --no-ansi                Disable colored terminal output
@@ -710,6 +699,8 @@ public class Main {
 
             Examples:
               copilot-lens
+              copilot-lens --days=30
+              copilot-lens --full
               copilot-lens watch --ide=idea
               copilot-lens --ide=cursor
               copilot-lens --ide=windsurf
