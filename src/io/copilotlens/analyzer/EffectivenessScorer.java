@@ -22,8 +22,8 @@ import java.util.Set;
  *   <li><b>Tool Utilization</b>: tool calls, linear up to 3,000 = 20.</li>
  *   <li><b>Efficiency</b>: share of CLI input tokens served from the prompt
  *       cache, linear up to 90% = 20.</li>
- *   <li><b>MCP Utilization</b>: share of configured MCP servers that were
- *       called at least once, linear.</li>
+ *   <li><b>MCP Utilization</b>: configured MCP servers that were called at
+ *       least once, linear up to 10 = 20.</li>
  *   <li><b>Engagement</b>: active days in the last 30 days, linear up to
  *       20 days = 20.</li>
  * </ul>
@@ -49,6 +49,7 @@ public class EffectivenessScorer {
 
     private static final int TOOL_CALLS_FOR_FULL_SCORE = 3000;
     private static final double CACHE_HIT_FOR_FULL_SCORE = 0.9;
+    private static final int MCP_SERVERS_FOR_FULL_SCORE = 10;
     private static final int ACTIVE_DAYS_FOR_FULL_SCORE = 20;
 
     private final LocalDate today;
@@ -145,17 +146,14 @@ public class EffectivenessScorer {
 
     private CategoryScore scoreMcpUtilization(List<CopilotRequest> requests,
                                               List<String> configuredMcps) {
-        if (configuredMcps == null || configuredMcps.isEmpty()) {
-            return new CategoryScore(10, 20, "MCP Utilization",
-                    "no MCP servers configured (neutral)");
-        }
         Map<String, Integer> calls = McpScanner.invocations(requests);
         int used = 0;
         for (String cfg : configuredMcps) {
             if (calls.containsKey(McpScanner.key(cfg))) used++;
         }
-        return new CategoryScore(linear(used, configuredMcps.size()), 20, "MCP Utilization",
-                "used " + used + " of " + configuredMcps.size() + " configured MCP servers");
+        return new CategoryScore(linear(used, MCP_SERVERS_FOR_FULL_SCORE), 20, "MCP Utilization",
+                "used " + used + " of " + configuredMcps.size()
+                        + " configured MCP servers (10 used = 20)");
     }
 
     private CategoryScore scoreEngagement(List<CopilotRequest> requests) {
@@ -188,8 +186,8 @@ public class EffectivenessScorer {
             tips.add("Low cache reuse: continue in the same session and avoid switching models mid-task.");
         }
         if (mu.score() < 15) {
-            tips.add("Many configured MCP servers are never called; remove unused ones "
-                    + "(see copilot-lens mcp), their tool definitions cost context.");
+            tips.add("Configure and use at least 10 MCP servers "
+                    + "(copilot-lens mcp shows which ones are never called).");
         }
         if (en.score() < 15) {
             tips.add("Use Copilot more regularly to build momentum.");

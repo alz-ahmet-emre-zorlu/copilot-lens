@@ -164,10 +164,10 @@ See [INSTALL.md](docs/INSTALL.md) for full setup, [USAGE.md](docs/USAGE.md) for 
 | Prompt Quality | Average character count of the prompts typed in VS Code chat (log summaries and tool rounds are not counted) | 100+ = 20, 50 to 99 = 15, 20 to 49 = 10, under 20 = 5 |
 | Tool Utilization | Number of tool calls (Copilot CLI and VS Code chat) | linear, 3,000 calls = 20 (1,500 = 10) |
 | Efficiency | Share of Copilot CLI input tokens served from the prompt cache. Models that never report cached tokens are left out | linear, 90% = 20 |
-| MCP Utilization | Configured MCP servers that were called at least once | linear, used / configured |
+| MCP Utilization | Configured MCP servers that were called at least once | linear, 10 used servers = 20 (needs at least 10 configured) |
 | Engagement | Days with activity in the last 30 days | linear, 20 days = 20 |
 
-A category without data gets a neutral 10 (Prompt Quality, Efficiency, MCP Utilization). Tool calls are counted over all time, so heavy users reach 20 quickly.
+Prompt Quality and Efficiency get a neutral 10 when there is no data; MCP Utilization has no neutral value, so no used server means 0. Tool calls are counted over all time, so heavy users reach 20 quickly.
 
 MCP servers are read from `~/.copilot/mcp-config.json`, `~/.vscode/mcp.json`, `%APPDATA%\Code\User\mcp.json`, `%APPDATA%\Code - Insiders\User\mcp.json`, `./.vscode/mcp.json` and `./.github/copilot/mcp.json`; a server listed in more than one file counts once.
 
