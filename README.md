@@ -70,7 +70,7 @@ java -version
 
 ```bash
 # Windows PowerShell veya WSL / Linux / macOS — hepsi aynı
-git clone https://github.com/dEMonaRE/copilot-lens.git
+git clone https://github.com/alz-ahmet-emre-zorlu/copilot-lens.git
 cd copilot-lens
 ```
 
@@ -79,7 +79,7 @@ cd copilot-lens
 Windows PowerShell:
 
 ```powershell
-$url = "https://github.com/dEMonaRE/copilot-lens/archive/refs/heads/master.zip"
+$url = "https://github.com/alz-ahmet-emre-zorlu/copilot-lens/archive/refs/heads/master.zip"
 Invoke-WebRequest -Uri $url -OutFile "copilot-lens.zip"
 Expand-Archive copilot-lens.zip
 cd copilot-lens-master
@@ -88,7 +88,7 @@ cd copilot-lens-master
 WSL / Linux / macOS:
 
 ```bash
-curl -L -o copilot-lens.zip https://github.com/dEMonaRE/copilot-lens/archive/refs/heads/master.zip
+curl -L -o copilot-lens.zip https://github.com/alz-ahmet-emre-zorlu/copilot-lens/archive/refs/heads/master.zip
 unzip copilot-lens.zip
 cd copilot-lens-master
 ```
@@ -108,15 +108,15 @@ cd copilot-lens-master
 ./copilot-lens.sh init        # Git Bash / WSL / Linux / macOS
 .\copilot-lens.ps1 init        # PowerShell
 
-# Add wrapper to PATH (optional)
-./copilot-lens.sh install
-.\copilot-lens.ps1 install
-
 # Run (auto-detects which IDE was used most recently)
-copilot-lens
+copilot-lens                   # Windows: needs the repo folder on PATH
 # or
 .\copilot-lens.ps1
 ```
+
+On Windows, add the repo folder to your user `PATH`; `copilot-lens.cmd` then makes `copilot-lens` work in cmd and PowerShell. Do not run `install` for this: it copies the bash script without an extension, which cmd and PowerShell cannot execute.
+
+`init` is not needed to get started: the built-in defaults match the shipped `config.properties`.
 
 See [INSTALL.md](docs/INSTALL.md) for full setup, [USAGE.md](docs/USAGE.md) for command reference, [FEATURES.md](docs/FEATURES.md) for feature deep-dives, and [LOG_ACTIVATION.md](docs/LOG_ACTIVATION.md) for verbose-log setup (required for VSCode / IntelliJ / Cursor / Windsurf).
 
@@ -164,6 +164,7 @@ copilot-lens/
 ├── install.sh               Backward-compat thin wrapper around `install` subcommand
 ├── copilot-lens.sh          Bash wrapper (script source)
 ├── copilot-lens.ps1         PowerShell wrapper (5.1 compatible)
+├── copilot-lens.cmd         Windows cmd / PATH entry point (calls the .ps1)
 ├── config.properties        Project-level IDE log path config
 ├── src/io/copilotlens/
 │   ├── Main.java            CLI entry + routing

@@ -23,8 +23,9 @@ By default, only console output is produced. No files are written to your curren
 | `copilot-lens` | Git Bash / any POSIX shell (after `./install.sh`) | `copilot-lens <args>` |
 | `./copilot-lens.sh` | Git Bash (project directory) | `./copilot-lens.sh <args>` |
 | `.\copilot-lens.ps1` | PowerShell 5.1+ | `.\copilot-lens.ps1 <args>` |
+| `copilot-lens.cmd` | cmd / PowerShell (repo folder on `PATH`) | `copilot-lens <args>` |
 
-All three accept the same arguments.
+All of them accept the same arguments.
 
 ## Commands
 

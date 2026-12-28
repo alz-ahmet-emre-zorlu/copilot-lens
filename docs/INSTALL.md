@@ -71,30 +71,18 @@ This writes `./config.properties` in the current directory (project root by conv
 
 ### 4. Add to PATH (Optional)
 
-**Git Bash:**
+**Windows (cmd / PowerShell):** add the repo folder to your user `PATH` (System Properties → Environment Variables, or `env-record.ps1`) and open a new terminal. `copilot-lens.cmd` makes `copilot-lens <args>` work from any directory. Do not use `install` for cmd or PowerShell.
+
+**macOS / Linux:**
 ```bash
 ./copilot-lens.sh install
-```
-
-**PowerShell:**
-```powershell
-.\copilot-lens.ps1 install
 ```
 
 This copies the wrapper to `~/.local/bin/copilot-lens` so you can invoke it as `copilot-lens` from anywhere. If `~/.local/bin` is not in your PATH, it appends an export line to `~/.bashrc`.
 
 The old `./install.sh` still works as a thin wrapper around `./copilot-lens.sh install` for backward compatibility.
 
-**Manual PATH setup (if you skip `install`):**
-
-PowerShell:
-```powershell
-$env:PATH += ";D:\fe-workspace\copilot-lens"
-# Or permanently in $PROFILE:
-Add-Content $PROFILE "`n`$env:PATH += ';D:\fe-workspace\copilot-lens'"
-```
-
-Then invoke as `.\copilot-lens.ps1 <args>` from anywhere.
+The installed copy looks for `lib/` next to itself or above the current directory, so it only works when run inside the project tree.
 
 ## What Gets Created When
 
@@ -140,6 +128,9 @@ The project wrapper is named `copilot-lens.sh` (with `.sh` extension). Run `./co
 
 **PowerShell: `not recognized as the name of a cmdlet`**
 Use the dedicated PowerShell wrapper: `.\copilot-lens.ps1 <args>`. The `.sh` script and `copilot-lens` (bash) wrapper may trigger Windows file-association prompts in PowerShell; the `.ps1` wrapper runs in the current terminal cleanly.
+
+**Windows asks which app should open `copilot-lens`**
+An earlier `install` left an extensionless script at `%USERPROFILE%\.local\bin\copilot-lens`. Delete it and put the repo folder on `PATH` instead.
 
 **Sub-terminal opens and closes immediately**
 You're probably double-clicking the `.sh` file or invoking via Windows file association. Run from an already-open Git Bash or PowerShell terminal instead.

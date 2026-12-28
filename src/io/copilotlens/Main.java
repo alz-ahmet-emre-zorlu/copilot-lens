@@ -44,7 +44,7 @@ import java.util.Optional;
  * copilot-lens CLI entry point.
  *
  * Commands (RTK feature parity):
- *   copilot-lens                  One-shot report (console + HTML)
+ *   copilot-lens                  One-shot report (console only)
  *   copilot-lens gain             Usage summary
  *   copilot-lens gain --history   Daily history trend
  *   copilot-lens discover         Most expensive patterns
@@ -757,7 +757,7 @@ public class Main {
               copilot-lens [command] [options]
 
             Commands:
-              (none)           One-shot report (console + HTML)
+              (none)           One-shot report (console only)
               gain             Usage summary
               gain --history   Daily history trend
               discover         Find most expensive usage patterns
