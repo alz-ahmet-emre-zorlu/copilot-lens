@@ -44,6 +44,7 @@ public class CliReporter {
     public void print(Report report) {
         printBanner();
         printStats(report);
+        printCliUsage(report);
         if (!report.dailyDistribution().isEmpty()) {
             printDailyHistory(report.dailyDistribution());
         }
@@ -97,7 +98,7 @@ public class CliReporter {
         c(GRAY, repeat('-', 64));
         System.out.println();
 
-        System.out.printf(Locale.ROOT, "  Request count     %,d (each = 1 premium request)%n", r.requestCount());
+        System.out.printf(Locale.ROOT, "  Request count     %,d%n", r.requestCount());
         System.out.printf(Locale.ROOT, "  Total input tok   %,d%n", r.totalInputTokens());
         System.out.printf(Locale.ROOT, "  Total output tok  %,d%n", r.totalOutputTokens());
         System.out.printf(Locale.ROOT, "  Avg input         %,.0f tok/request%n", r.avgInputTokens());
@@ -111,11 +112,48 @@ public class CliReporter {
             // counted as hours of activity.
             long durationMs = r.activeDurationMs();
             if (durationMs > 0) {
-                double perHour = r.requestCount() / (durationMs / 3_600_000.0);
+                long singles = r.allRequests().stream().filter(q -> q.aggregate() == null).count();
+                double perHour = singles / (durationMs / 3_600_000.0);
                 c(BOLD, "Tempo: ");
                 System.out.printf(Locale.ROOT, "%.1f requests/hour%n", perHour);
             }
         }
+    }
+
+    /** Per-model totals for the records that carry Copilot's own counters. */
+    private void printCliUsage(Report r) {
+        Map<String, long[]> byModel = new java.util.TreeMap<>();
+        Map<String, Double> premium = new java.util.HashMap<>();
+        long unknownInput = 0;
+        for (CopilotRequest q : r.allRequests()) {
+            CopilotRequest.Aggregate a = q.aggregate();
+            if (a == null) continue;
+            long[] t = byModel.computeIfAbsent(String.valueOf(q.model()), k -> new long[4]);
+            t[0] += a.requests();
+            t[1] += q.inputTokens();
+            t[2] += a.cacheReadTokens();
+            t[3] += q.outputTokens();
+            premium.merge(String.valueOf(q.model()), a.premiumRequests(), Double::sum);
+            if (q.inputTokens() == 0) unknownInput += a.requests();
+        }
+        if (byModel.isEmpty()) return;
+
+        System.out.println();
+        c(BOLD, "Copilot CLI (reported by Copilot)");
+        System.out.println();
+        c(GRAY, repeat('-', 64));
+        System.out.println();
+        System.out.printf(Locale.ROOT, "  %-26s %8s %15s %15s %12s %8s%n",
+                "model", "requests", "input tok", "of it cached", "output tok", "premium");
+        byModel.forEach((model, t) -> System.out.printf(Locale.ROOT,
+                "  %-26s %,8d %,15d %,15d %,12d %,8.1f%n",
+                truncate(model, 23), t[0], t[1], t[2], t[3], premium.get(model)));
+        if (unknownInput > 0) {
+            c(GRAY, String.format(Locale.ROOT,
+                    "  %,d requests have no input/premium data yet (session not closed).", unknownInput));
+            System.out.println();
+        }
+        System.out.println();
     }
 
     private void printDailyHistory(Map<LocalDate, Integer> daily) {
@@ -285,8 +323,8 @@ public class CliReporter {
         c(GRAY, repeat('-', 64));
         System.out.println();
 
-        if (r.totalInputTokens() > 50_000) {
-            c(RED, "WARNING: 50k+ tokens used in this session.");
+        if (r.maxInputTokens() > 50_000) {
+            c(RED, "WARNING: a single request used 50k+ input tokens.");
             System.out.println();
             c(GRAY, "   To narrow context: close open files in IDE, close .md files.");
             System.out.println();
@@ -334,6 +372,7 @@ public class CliReporter {
             case INTELLIJ -> colorStr(MAGENTA, " IDEA ");
             case CURSOR   -> colorStr(CYAN, " Cursor");
             case WINDSURF -> colorStr(RED, " Wndsrf");
+            case CLI      -> colorStr(GREEN, " CLI   ");
         };
     }
 
@@ -364,7 +403,7 @@ public class CliReporter {
             return;
         }
 
-        int max = points.stream().mapToInt(TrendPoint::totalTokens).max().orElse(1);
+        long max = Math.max(1, points.stream().mapToLong(TrendPoint::totalTokens).max().orElse(1));
         int barWidth = Math.min(40, Math.max(8, 64 - 18));
         for (TrendPoint p : points) {
             int w = (int) ((double) p.totalTokens() / max * barWidth);

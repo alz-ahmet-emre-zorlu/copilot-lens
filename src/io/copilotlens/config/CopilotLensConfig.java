@@ -63,7 +63,10 @@ public class CopilotLensConfig {
         // down for low-memory machines.
         props.setProperty("chatsession.maxBytes", "209715200");
 
-        // Layer 3: user-level config (~/.copilot-lens/config.properties)
+        // Copilot CLI session-state reader (real token counts).
+        props.setProperty("cli.enabled", "true");
+        props.setProperty("cli.sessions",
+                Paths.get(System.getProperty("user.home"), ".copilot", "session-state").toString());        // Layer 3: user-level config (~/.copilot-lens/config.properties)
         if (Files.exists(USER_CONFIG)) {
             loadFrom(USER_CONFIG);
         }
@@ -220,6 +223,11 @@ public class CopilotLensConfig {
             # Default OFF so existing runs are unaffected. See docs/FEATURES_PLAN.md.
             chatsession.enabled=false
             chatsession.maxBytes=209715200
+
+            # --- Copilot CLI ---
+            # Token usage from ~/.copilot/session-state/*/events.jsonl.
+            cli.enabled=true
+            # cli.sessions=C:/Users/<you>/.copilot/session-state
             """;
         Files.writeString(Paths.get("config.properties"), content);
     }

@@ -13,6 +13,7 @@ import io.copilotlens.analyzer.TrendAggregator.TrendPoint;
 import io.copilotlens.config.CopilotLensConfig;
 import io.copilotlens.detector.IdeDetector;
 import io.copilotlens.detector.McpScanner;
+import io.copilotlens.parser.CopilotCliParser;
 import io.copilotlens.parser.CopilotRequest;
 import io.copilotlens.parser.IntelliJParser;
 import io.copilotlens.parser.LogParser;
@@ -104,12 +105,7 @@ public class Main {
     }
 
     static void runReport(Args params) throws Exception {
-        Path log = resolveLog(params);
-        LogParser parser = createParser(log, params);
-        IncrementalState state = new IncrementalState();
-
-        List<CopilotRequest> requests = parseWithCache(state, log, parser, params);
-        requests = enrichWithChatSessions(requests);
+        List<CopilotRequest> requests = loadRequests(params);
 
         Report report = new StatsAggregator().aggregate(requests);
         CliReporter cli = new CliReporter(!params.noAnsi);
@@ -134,6 +130,38 @@ public class Main {
         catch (NoClassDefFoundError | Exception e) { configuredMcps = List.of(); }
         EffectivenessScorer.Score score = new EffectivenessScorer().score(requests, configuredMcps);
         cli.printScore(score);
+    }
+
+    /**
+     * Everything the reporting commands work on: IDE logs, VSCode chat
+     * sessions and Copilot CLI sessions, in time order. {@code --log} reads
+     * only that file.
+     */
+    static List<CopilotRequest> loadRequests(Args params) throws Exception {
+        CopilotLensConfig cfg = CopilotLensConfig.load();
+        List<CopilotRequest> cli = new ArrayList<>();
+        if (params.logFile == null && cfg.getBool("cli.enabled")
+                && (params.ide == Args.Ide.IDE_AUTO || params.ide == Args.Ide.IDE_CLI)) {
+            cli = new CopilotCliParser().parseAll(cfg.getPath("cli.sessions"));
+        }
+
+        List<CopilotRequest> all = new ArrayList<>();
+        if (params.ide != Args.Ide.IDE_CLI) {
+            Path log = null;
+            try {
+                log = resolveLog(params);
+            } catch (RuntimeException e) {
+                if (cli.isEmpty()) throw e;
+            }
+            if (log != null) {
+                all.addAll(parseWithCache(new IncrementalState(), log,
+                        createParser(log, params), params));
+            }
+            all = new ArrayList<>(enrichWithChatSessions(all));
+        }
+        all.addAll(cli);
+        all.sort(java.util.Comparator.comparing(CopilotRequest::timestamp));
+        return all;
     }
 
     /**
@@ -194,6 +222,9 @@ public class Main {
     }
 
     static void runWatch(Args params) throws Exception {
+        if (params.ide == Args.Ide.IDE_CLI) {
+            throw new IllegalArgumentException("watch follows IDE log files; it does not support --ide=cli");
+        }
         Path log = resolveLog(params);
         LogParser parser = createParser(log, params);
         new LogWatcher(log, parser, new CliReporter(!params.noAnsi)).watch();
@@ -302,10 +333,7 @@ public class Main {
     }
 
     static void runDiscover(Args params) throws Exception {
-        Path log = resolveLog(params);
-        LogParser parser = createParser(log, params);
-        List<CopilotRequest> requests = parser.parse(log);
-        requests = enrichWithChatSessions(requests);
+        List<CopilotRequest> requests = loadRequests(params);
 
         Discoverer d = new Discoverer();
         List<Finding> findings = d.analyze(requests);
@@ -337,11 +365,7 @@ public class Main {
      * runReport, but stops at printScore so the full report doesn't repeat.
      */
     static void runScore(Args params) throws Exception {
-        Path log = resolveLog(params);
-        LogParser parser = createParser(log, params);
-        List<CopilotRequest> requests = parseWithCache(
-                new IncrementalState(), log, parser, params);
-        requests = enrichWithChatSessions(requests);
+        List<CopilotRequest> requests = loadRequests(params);
 
         List<String> configuredMcps;
         try { configuredMcps = new McpScanner().configuredNames(); }
@@ -356,11 +380,7 @@ public class Main {
      * across all chat-session turns in this parse.
      */
     static void runMcp(Args params) throws Exception {
-        Path log = resolveLog(params);
-        LogParser parser = createParser(log, params);
-        List<CopilotRequest> requests = parseWithCache(
-                new IncrementalState(), log, parser, params);
-        requests = enrichWithChatSessions(requests);
+        List<CopilotRequest> requests = loadRequests(params);
 
         java.util.Map<String, Integer> invoked = new java.util.TreeMap<>();
         for (CopilotRequest r : requests) {
@@ -416,11 +436,7 @@ public class Main {
             System.exit(1);
         }
 
-        Path log = resolveLog(params);
-        LogParser parser = createParser(log, params);
-        List<CopilotRequest> requests = parseWithCache(
-                new IncrementalState(), log, parser, params);
-        requests = enrichWithChatSessions(requests);
+        List<CopilotRequest> requests = loadRequests(params);
 
         List<io.copilotlens.analyzer.SearchIndex.SearchHit> hits =
                 new io.copilotlens.analyzer.SearchIndex().search(requests, params.query, params.limit);
@@ -454,6 +470,7 @@ public class Main {
             case INTELLIJ -> "IDEA";
             case CURSOR   -> "Cursor";
             case WINDSURF -> "Wndsrf";
+            case CLI      -> "CLI";
         };
     }
 
@@ -484,11 +501,7 @@ public class Main {
      * {@code trend} but uses estimated cost instead of token totals.
      */
     static void runCost(Args params) throws Exception {
-        Path log = resolveLog(params);
-        LogParser parser = createParser(log, params);
-        List<CopilotRequest> requests = parseWithCache(
-                new IncrementalState(), log, parser, params);
-        requests = enrichWithChatSessions(requests);
+        List<CopilotRequest> requests = loadRequests(params);
 
         io.copilotlens.analyzer.CostEstimator estimator =
                 new io.copilotlens.analyzer.CostEstimator();
@@ -524,10 +537,7 @@ public class Main {
     }
 
     static void runExport(Args params) throws Exception {
-        Path log = resolveLog(params);
-        LogParser parser = createParser(log, params);
-        List<CopilotRequest> requests = parser.parse(log);
-        requests = enrichWithChatSessions(requests);
+        List<CopilotRequest> requests = loadRequests(params);
 
         String format = params.format != null ? params.format : "json";
         switch (format) {
@@ -558,30 +568,13 @@ public class Main {
     }
 
     /**
-     * Persist a Snapshot for today derived from the cache.
+     * Persist a Snapshot for today derived from the loaded requests.
      * The Report aggregates ALL cached requests; we filter by date so each
      * daily snapshot is self-contained and additive across runs.
      */
     static void runSnapshot(Args params) throws Exception {
-        IncrementalState state = new IncrementalState();
-        // Force a cache-only read; we only need what was already parsed.
-        Path log = params.logFile != null ? params.logFile : resolveLog(params);
-        LogParser parser = createParser(log, params);
-
-        List<CopilotRequest> cached = state.getAllCached();
-        if (cached.isEmpty()) {
-            // No cache: parse once so we have something to snapshot.
-            cached = parser.parse(log);
-            state.addRequests(cached);
-            long size = Files.size(log);
-            String normalized = log.toString().replace('\\', '/');
-            BasicFileAttributes attrs = Files.readAttributes(log, BasicFileAttributes.class);
-            state.recordParsed(normalized, size,
-                    attrs.lastModifiedTime().toMillis(), cached.size());
-        }
-
         LocalDate today = LocalDate.now();
-        Snapshot s = Snapshot.forDate(today, cached);
+        Snapshot s = Snapshot.forDate(today, loadRequests(params));
 
         SnapshotStore store = new SnapshotStore();
         store.save(s);

@@ -93,7 +93,9 @@ public class CostEstimator {
             String model = r.model();
             if (model == null || model.isBlank()) continue;
             double[] price = priceFor(model);
-            double in = (r.inputTokens()  / 1_000_000.0) * price[0];
+            // Cached input is part of inputTokens and billed at about a tenth.
+            long cached = r.aggregate() == null ? 0 : r.aggregate().cacheReadTokens();
+            double in = ((r.inputTokens() - cached * 0.9) / 1_000_000.0) * price[0];
             double outCost = (r.outputTokens() / 1_000_000.0) * price[1];
             out.add(new Cost(r.timestamp().toLocalDate(), model,
                     r.inputTokens(), r.outputTokens(), in, outCost));

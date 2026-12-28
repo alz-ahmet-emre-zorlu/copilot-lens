@@ -22,8 +22,12 @@ public class Discoverer {
 
     public record Finding(String title, String detail, double severity) {}
 
-    public List<Finding> analyze(List<CopilotRequest> requests) {
+    public List<Finding> analyze(List<CopilotRequest> all) {
         List<Finding> findings = new ArrayList<>();
+        // These heuristics look at single requests, not per-session sums.
+        List<CopilotRequest> requests = all.stream()
+                .filter(r -> r.aggregate() == null)
+                .collect(Collectors.toList());
         if (requests.isEmpty()) return findings;
 
         // 1) Largest single request

@@ -185,6 +185,7 @@ public class HtmlReporter {
             case INTELLIJ -> "<span class='badge badge-id'>IDEA</span>";
             case CURSOR   -> "<span class='badge badge-cursor'>Cursor</span>";
             case WINDSURF -> "<span class='badge badge-windsurf'>Windsurf</span>";
+            case CLI      -> "<span class='badge badge-id'>CLI</span>";
         };
     }
 
@@ -219,7 +220,7 @@ public class HtmlReporter {
 
         TrendAggregator agg = new TrendAggregator();
         List<TrendPoint> points = agg.aggregate(snapshots, Period.DAILY);
-        int max = Math.max(1, points.stream().mapToInt(TrendPoint::totalTokens).max().orElse(1));
+        long max = Math.max(1, points.stream().mapToLong(TrendPoint::totalTokens).max().orElse(1));
 
         StringBuilder sb = new StringBuilder();
         sb.append("  <h2 id='trend'>Daily Trend (").append(points.size()).append(" days)</h2>\n");
@@ -229,7 +230,7 @@ public class HtmlReporter {
         List<Integer> vals = new ArrayList<>();
         for (TrendPoint p : points) {
             labels.add(p.label());
-            vals.add(p.totalTokens());
+            vals.add((int) Math.min(Integer.MAX_VALUE, p.totalTokens()));
         }
         sb.append("  <div class='chart-wrap'>")
           .append(SvgChart.barChart(labels, vals, 720, 200))
@@ -277,8 +278,11 @@ public class HtmlReporter {
         for (CopilotRequest r : requests) {
             LocalDate d = r.timestamp().toLocalDate();
             int ideIdx = ideIndex(r.ide());
-            int[] agg = daily.computeIfAbsent(d, k -> new int[4]);
-            if (ideIdx >= 0) agg[ideIdx] += r.totalTokens();
+            int[] agg = daily.computeIfAbsent(d, k -> new int[5]);
+            if (ideIdx >= 0) {
+                agg[ideIdx] = (int) Math.min(Integer.MAX_VALUE,
+                        (long) agg[ideIdx] + r.inputTokens() + r.outputTokens());
+            }
         }
         // tail 14 days
         List<LocalDate> days = new ArrayList<>(daily.keySet());
@@ -290,17 +294,20 @@ public class HtmlReporter {
         List<Integer> ideaSeries = new ArrayList<>();
         List<Integer> cursorSeries = new ArrayList<>();
         List<Integer> windSeries = new ArrayList<>();
+        List<Integer> cliSeries = new ArrayList<>();
         for (LocalDate d : days) {
-            int[] a = daily.getOrDefault(d, new int[4]);
+            int[] a = daily.getOrDefault(d, new int[5]);
             vscSeries.add(a[0]);
             ideaSeries.add(a[1]);
             cursorSeries.add(a[2]);
             windSeries.add(a[3]);
+            cliSeries.add(a[4]);
         }
         series.put("VSCode", vscSeries);
         series.put("IntelliJ", ideaSeries);
         series.put("Cursor", cursorSeries);
         series.put("Windsurf", windSeries);
+        series.put("CLI", cliSeries);
 
         List<String> xLabels = new ArrayList<>();
         for (LocalDate d : days) xLabels.add(d.toString());
@@ -317,6 +324,7 @@ public class HtmlReporter {
             case INTELLIJ -> 1;
             case CURSOR   -> 2;
             case WINDSURF -> 3;
+            case CLI      -> 4;
         };
     }
 

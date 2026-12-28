@@ -38,9 +38,31 @@ public record CopilotRequest(
         String agent,
         String promptText,
         String responseText,
-        List<String> toolsUsed
+        List<String> toolsUsed,
+        /** Non-null when this record sums several API calls (Copilot CLI). */
+        Aggregate aggregate
 ) {
-    public enum Ide { VSCODE, INTELLIJ, CURSOR, WINDSURF }
+    public enum Ide { VSCODE, INTELLIJ, CURSOR, WINDSURF, CLI }
+
+    /** Cache tokens are part of inputTokens, not in addition to it. */
+    public record Aggregate(int requests, long cacheReadTokens, long cacheWriteTokens,
+                            double premiumRequests) {}
+
+    /** A record for one API call. */
+    public CopilotRequest(LocalDateTime timestamp, Ide ide, String endpoint,
+                          int inputTokens, int outputTokens, int messageCount,
+                          String summary, String workspaceHint, String model, String provider,
+                          Integer latencyMs, TokenSource tokenSource, String sessionId,
+                          String agent, String promptText, String responseText,
+                          List<String> toolsUsed) {
+        this(timestamp, ide, endpoint, inputTokens, outputTokens, messageCount, summary,
+                workspaceHint, model, provider, latencyMs, tokenSource, sessionId, agent,
+                promptText, responseText, toolsUsed, null);
+    }
+
+    public int requestCount() {
+        return aggregate == null ? 1 : aggregate.requests();
+    }
 
     /**
      * Token sayısının nereden geldiğini belirtir.

@@ -84,6 +84,7 @@ public class EffectivenessScorer {
         // over summary (log-derived).
         List<Integer> lens = new ArrayList<>();
         for (CopilotRequest r : requests) {
+            if (r.aggregate() != null) continue; // generated summary, not a prompt
             String text = r.promptText() != null ? r.promptText() : r.summary();
             if (text == null) continue;
             String trimmed = text.strip();
@@ -279,6 +280,7 @@ public class EffectivenessScorer {
     private static int avgPromptLen(List<CopilotRequest> requests) {
         int sum = 0, n = 0;
         for (CopilotRequest r : requests) {
+            if (r.aggregate() != null) continue;
             String text = r.promptText() != null ? r.promptText() : r.summary();
             if (text == null) continue;
             String t = text.strip();
