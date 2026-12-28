@@ -4,6 +4,7 @@ import io.copilotlens.config.CopilotLensConfig;
 
 import java.nio.file.*;
 import java.util.*;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
@@ -71,15 +72,14 @@ public class IdeDetector {
         }
 
         // Convert glob to regex for filename matching
-        String regex = globToRegex(filenamePattern);
+        Pattern regex = Pattern.compile(globToRegex(filenamePattern));
 
+        // Name first: stat calls on every file of a large tree are slow on Windows.
         try (Stream<Path> stream = Files.walk(basePath)) {
             return stream
+                    .filter(p -> p.getFileName() != null
+                            && regex.matcher(p.getFileName().toString()).matches())
                     .filter(Files::isRegularFile)
-                    .filter(p -> {
-                        String name = p.getFileName().toString();
-                        return name.matches(regex);
-                    })
                     .filter(p -> {
                         try { return Files.size(p) > 0; }
                         catch (Exception e) { return false; }

@@ -19,8 +19,7 @@ import java.util.Properties;
  *   log.idea              IntelliJ idea.log glob
  *   log.cursor            Cursor output_logging glob (VSCode-fork)
  *   log.windsurf          Windsurf output_logging glob (Codeium VSCode-fork)
- *   state.dir             Where to keep incremental state + cache
- *   state.enabled         Track file byte offsets (delta scans)
+ *   state.dir             Where to keep the parsed request cache
  *   cache.enabled         Cache parsed requests across runs
  *   chatsession.enabled   Read VSCode chat sessions from state.vscdb (experimental)
  *   chatsession.maxBytes  Skip session JSON files larger than this many bytes
@@ -49,7 +48,6 @@ public class CopilotLensConfig {
         // parse edilmez — sadece GitHub Copilot Chat benzeri extension logları okunur.
         props.setProperty("log.windsurf", "${APPDATA}/Windsurf/logs/**/output_logging*.log");
         props.setProperty("state.dir", DEFAULT_HOME.toString());
-        props.setProperty("state.enabled", "true");
         props.setProperty("cache.enabled", "true");
         // VSCode chat-session SQLite/JSON reader is opt-in.
         // Default OFF so existing users see no behaviour change.
@@ -123,10 +121,6 @@ public class CopilotLensConfig {
         return dir;
     }
 
-    public Path getStateFile() {
-        return getStateDir().resolve("state.json");
-    }
-
     public Path getCacheFile() {
         return getStateDir().resolve("cache.json");
     }
@@ -150,7 +144,8 @@ public class CopilotLensConfig {
             if (end < 0) { out.append(value, start, value.length()); break; }
             String varName = value.substring(start + 2, end);
             String envVal = System.getenv(varName);
-            if (envVal == null) envVal = System.getProperty(varName.toLowerCase());
+            if (envVal == null) envVal = System.getProperty(
+                    varName.equals("HOME") ? "user.home" : varName.toLowerCase());
             out.append(envVal != null ? envVal : "");
             i = end + 1;
         }
@@ -173,8 +168,7 @@ public class CopilotLensConfig {
             # (do NOT set them yourself -- read them from your shell if you need the value).
 
             # VSCode Copilot log (Windows default)
-            # Two patterns are tried (comma-separated) both are walked, the most
-            # recently modified file wins.
+            # Every file matched by the comma-separated patterns is read.
             #
             # Pattern 1 (legacy, optional): %APPDATA%\\Code\\logs\\<...>\\exthost\\output_logging_*.log
             #   Appears only AFTER you enable verbose log via F1 -> Set Log Level.
@@ -189,8 +183,7 @@ public class CopilotLensConfig {
             # IntelliJ IDEA Copilot log (Windows default)
             # Resolves to: %LOCALAPPDATA%\\JetBrains\\<variant><version>\\log\\idea.log
             # This glob matches every installed JetBrains product (IntelliJ IDEA,
-            # IDEA Community, AppCode, etc.). Auto-detect picks the most-recently
-            # modified file, so multiple JetBrains installs is fine.
+            # IDEA Community, AppCode, etc.); all matching files are read.
             log.idea=${LOCALAPPDATA}/JetBrains/**/log/idea.log
 
             # Cursor (VSCode-fork) Copilot log (Windows default)
@@ -204,13 +197,10 @@ public class CopilotLensConfig {
 
             # --- Tool behavior ---
 
-            # Where to keep incremental scan state + parsed request cache
+            # Where to keep the parsed request cache
             state.dir=${HOME}/.copilot-lens
 
-            # Track per-file byte offset (delta scans on subsequent runs)
-            state.enabled=true
-
-            # Cache parsed requests across runs (avoids full re-parse)
+            # Cache parsed requests per log file (unchanged files are not parsed again)
             cache.enabled=true
 
             # --- Experimental: VSCode chat-session reader ---

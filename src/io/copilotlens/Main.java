@@ -3,6 +3,7 @@ package io.copilotlens;
 import io.copilotlens.analyzer.Discoverer;
 import io.copilotlens.analyzer.Discoverer.Finding;
 import io.copilotlens.analyzer.EffectivenessScorer;
+import io.copilotlens.analyzer.LogCache;
 import io.copilotlens.analyzer.StatsAggregator;
 import io.copilotlens.analyzer.StatsAggregator.Report;
 import io.copilotlens.analyzer.TokenCounter;
@@ -151,14 +152,18 @@ public class Main {
             } catch (RuntimeException e) {
                 if (cli.isEmpty()) throw e;
             }
+            LogCache cache = params.logFile == null && cfg.getBool("cache.enabled")
+                    ? new LogCache(cfg.getCacheFile()) : null;
             for (LogFile log : logs) {
                 try {
-                    all.addAll(createParser(log.ide()).parse(log.path()));
+                    LogParser parser = createParser(log.ide());
+                    all.addAll(cache == null ? parser.parse(log.path()) : cache.parse(log.path(), parser));
                 } catch (java.io.IOException e) {
                     if (params.logFile != null) throw e;
                     System.err.println("[log] skipped " + log.path() + ": " + e.getMessage());
                 }
             }
+            if (cache != null) cache.save();
             removeLoggedCliCalls(all, cliParser.customCalls());
             all = new ArrayList<>(enrichWithChatSessions(all));
         }
