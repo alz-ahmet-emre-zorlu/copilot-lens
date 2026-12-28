@@ -1,5 +1,6 @@
 package io.copilotlens.reporter;
 
+import io.copilotlens.analyzer.EffectivenessScorer.CategoryScore;
 import io.copilotlens.analyzer.EffectivenessScorer.Score;
 import io.copilotlens.parser.CopilotRequest;
 
@@ -102,9 +103,9 @@ public class DashboardReporter {
         allTime(s);
         recentDays(s);
         models(s);
-        scoreLine(score);
+        scoreSection(score);
         System.out.println();
-        line(GRAY, "  Details: --full   Window: --days=30   Score: score   HTML: report   --help");
+        line(GRAY, "  Details: --full   Window: --days=30   HTML: report   All commands: --help");
     }
     void header() {
         String title = "  GitHub Copilot Lens";
@@ -198,11 +199,18 @@ public class DashboardReporter {
                 dash(recentTotal)));
     }
 
-    private void scoreLine(Score score) {
+    private void scoreSection(Score score) {
         if (score == null) return;
-        System.out.println();
-        System.out.println("  " + color(BOLD, "Effectiveness score  " + score.total() + " / " + score.maxTotal())
-                + "  " + color(GREEN, bar(score.total(), score.maxTotal(), 20)));
+        section("EFFECTIVENESS SCORE  " + score.total() + " / " + score.maxTotal(), null);
+        for (CategoryScore c : List.of(score.promptQuality(), score.toolUtilization(),
+                score.efficiency(), score.mcpUtilization(), score.engagement())) {
+            System.out.println(String.format(Locale.ROOT, "  %-17s %2d/%d ", c.label(), c.score(), c.maxScore())
+                    + color(GREEN, String.format("%-10s", bar(c.score(), c.maxScore(), 10)))
+                    + " " + c.detail());
+        }
+        if (score.total() < score.maxTotal()) {
+            score.tips().forEach(tip -> line(GRAY, "  - " + tip));
+        }
     }
 
     private void section(String title, String note) {

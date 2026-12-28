@@ -124,7 +124,6 @@ public class Main {
         dashboard.print(DashboardReporter.summarize(requests, LocalDate.now(), days), score);
         if (params.full) {
             cli.printDetails(report);
-            cli.printScore(score);
         }
 
         // Only write HTML when 'report' command is explicitly used.
@@ -668,7 +667,7 @@ public class Main {
               copilot-lens [command] [options]
 
             Commands:
-              (none)           Summary: totals, last 7 days, models, score
+              (none)           Summary: totals, last 7 days, models, score breakdown
               gain             Daily request history
               gain --history   Daily history trend
               discover         Find most expensive usage patterns
@@ -691,7 +690,7 @@ public class Main {
               --period=daily|weekly|monthly   Trend grouping (default: daily)
               --days=N                 Summary window (default: 7) / trend buckets (default: 30)
               --full                   Detailed report: CLI cache/premium, trend, latency,
-                                       top requests, hours, score details
+                                       top requests, hours
               --limit=N                Max search hits (default: 20)
               --out=<path>             Output file (export sft)
               --no-ansi                Disable colored terminal output

@@ -31,7 +31,7 @@ All of them accept the same arguments.
 
 ### `copilot-lens` (default)
 
-Short summary: all-time totals, the last 7 days, token usage per model and the Effectiveness Score. Console output only.
+Short summary: all-time totals, the last 7 days, token usage per model and the Effectiveness Score breakdown. Console output only.
 
 ```bash
 copilot-lens                                # auto-detect IDE

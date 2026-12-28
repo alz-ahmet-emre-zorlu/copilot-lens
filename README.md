@@ -134,10 +134,10 @@ See [INSTALL.md](docs/INSTALL.md) for full setup, [USAGE.md](docs/USAGE.md) for 
 
 | Command | What |
 |---------|------|
-| `copilot-lens` | Summary: all-time totals, last 7 days, models, score |
+| `copilot-lens` | Summary: all-time totals, last 7 days, models, score breakdown |
 | `copilot-lens --days=30` | Same summary with a 30-day window (max 90) |
-| `copilot-lens --full` | Summary plus details: CLI cache/premium, daily trend, latency, top requests, hours, score breakdown |
-| `copilot-lens score` | Effectiveness Score breakdown and tips |
+| `copilot-lens --full` | Summary plus details: CLI cache/premium, daily trend, latency, top requests, hours |
+| `copilot-lens score` | Effectiveness Score breakdown with tips |
 | `copilot-lens mcp` | Configured MCP servers and how often each was called |
 | `copilot-lens gain --history` | Daily usage trend |
 | `copilot-lens discover` | Optimization findings |

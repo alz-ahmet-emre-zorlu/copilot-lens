@@ -102,7 +102,7 @@ public class EffectivenessScorer {
         long avg = Math.round((double) chars / prompts);
         int score = avg >= 100 ? 20 : avg >= 50 ? 15 : avg >= 20 ? 10 : 5;
         return new CategoryScore(score, 20, "Prompt Quality", String.format(Locale.ROOT,
-                "avg %,d chars over %,d chat prompts (100+ = 20)", avg, prompts));
+                "avg %,d chars, %,d prompts (100+ = 20)", avg, prompts));
     }
 
     private CategoryScore scoreToolUtilization(List<CopilotRequest> requests) {
@@ -114,7 +114,7 @@ public class EffectivenessScorer {
             distinct.addAll(r.toolsUsed());
         }
         return new CategoryScore(linear(calls, TOOL_CALLS_FOR_FULL_SCORE), 20, "Tool Utilization",
-                String.format(Locale.ROOT, "%,d tool calls, %,d distinct tools (3,000 calls = 20)",
+                String.format(Locale.ROOT, "%,d calls, %,d tools (3,000 = 20)",
                         calls, distinct.size()));
     }
 
@@ -140,7 +140,7 @@ public class EffectivenessScorer {
         }
         double hit = (double) cached / input;
         return new CategoryScore(linear(hit, CACHE_HIT_FOR_FULL_SCORE), 20, "Efficiency",
-                String.format(Locale.ROOT, "%.0f%% of CLI input served from cache (90%% = 20)",
+                String.format(Locale.ROOT, "%.0f%% of CLI input cached (90%% = 20)",
                         100 * hit));
     }
 
@@ -152,8 +152,7 @@ public class EffectivenessScorer {
             if (calls.containsKey(McpScanner.key(cfg))) used++;
         }
         return new CategoryScore(linear(used, MCP_SERVERS_FOR_FULL_SCORE), 20, "MCP Utilization",
-                "used " + used + " of " + configuredMcps.size()
-                        + " configured MCP servers (10 used = 20)");
+                used + " of " + configuredMcps.size() + " MCP servers used (10 = 20)");
     }
 
     private CategoryScore scoreEngagement(List<CopilotRequest> requests) {
@@ -164,7 +163,7 @@ public class EffectivenessScorer {
             if (!day.isBefore(first) && !day.isAfter(today)) days.add(day);
         }
         return new CategoryScore(linear(days.size(), ACTIVE_DAYS_FOR_FULL_SCORE), 20, "Engagement",
-                days.size() + " active days in the last 30 (20 days = 20)");
+                days.size() + " active days in last 30 (20 = 20)");
     }
 
     private static int linear(double value, double full) {
