@@ -14,6 +14,9 @@ public class CopilotCliParserTest {
         Path tmp = Files.createTempFile("copilot-cli-", ".jsonl");
         try {
             Files.writeString(tmp, String.join("\n",
+                    "{\"type\":\"user.message\",\"data\":{\"content\":\"hello\"}}",
+                    "{\"type\":\"user.message\",\"data\":{\"content\":\"go on\",\"source\":\"autopilot\"}}",
+                    "{\"type\":\"user.message\",\"agentId\":\"x\",\"data\":{\"content\":\"sub task\"}}",
                     message("a", 100, "01:00"),
                     shutdown("01:10", 1, 1000, 100, 600),
                     // counters are cumulative: the second run adds 2 requests
@@ -31,6 +34,8 @@ public class CopilotCliParserTest {
 
             check(r.size() == 3, "records: " + r.size());
             check(r.get(0).requestCount() == 1 && r.get(0).inputTokens() == 1000, "first " + r.get(0));
+            check(r.get(0).aggregate().prompts() == 1 && r.get(0).aggregate().promptChars() == 5,
+                    "human prompts only " + r.get(0).aggregate());
             check(r.get(1).requestCount() == 2 && r.get(1).inputTokens() == 2000
                     && r.get(1).outputTokens() == 150
                     && r.get(1).aggregate().cacheReadTokens() == 1400, "delta " + r.get(1));

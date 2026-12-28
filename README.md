@@ -10,6 +10,7 @@ RTK-style CLI: **read local Copilot data, show what you're spending your tokens 
 |---|---|---|
 | Copilot CLI | `~/.copilot/session-state/*/events.jsonl` | Reported by Copilot: input, output, cache, premium requests (input and premium only after the session closes) |
 | VS Code chat | `User/workspaceStorage/*/chatSessions`, `User/globalStorage/emptyWindowChatSessions` | Output per turn; input is the last call of each turn, so the input total is a lower bound |
+| allx CLI | `~/.allx/logs/audit*.jsonl`, `~/.allx/prompt-history.jsonl` | Reported per LLM request: input and output; also tool calls and prompts |
 | IDE logs | `log.*` globs below | Usage lines when logged, BPE count when the request body is logged, otherwise unknown |
 
 Calls found both in chat sessions or CLI sessions and in the IDE log are counted once. Requests without token data are counted but left out of token totals.
@@ -161,19 +162,19 @@ See [INSTALL.md](docs/INSTALL.md) for full setup, [USAGE.md](docs/USAGE.md) for 
 
 | Category | Measured value | Scoring |
 |---|---|---|
-| Prompt Quality | Average character count of the prompts typed in VS Code chat (log summaries and tool rounds are not counted) | 100+ = 20, 50 to 99 = 15, 20 to 49 = 10, under 20 = 5 |
-| Tool Utilization | Number of tool calls (Copilot CLI and VS Code chat) | linear, 3,000 calls = 20 (1,500 = 10) |
+| Prompt Quality | Average character count of the prompts typed in VS Code chat, Copilot CLI and allx (log summaries, tool rounds, autopilot and sub-agent messages and slash commands of allx are not counted) | 100+ = 20, 50 to 99 = 15, 20 to 49 = 10, under 20 = 5 |
+| Tool Utilization | Number of tool calls (Copilot CLI, VS Code chat and allx) | linear, 3,000 calls = 20 (1,500 = 10) |
 | Efficiency | Share of Copilot CLI input tokens served from the prompt cache. Models that never report cached tokens are left out | linear, 90% = 20 |
 | MCP Utilization | Configured MCP servers that were called at least once | linear, 10 used servers = 20 (needs at least 10 configured) |
 | Engagement | Days with activity in the last 30 days | linear, 20 days = 20 |
 
 Prompt Quality and Efficiency get a neutral 10 when there is no data; MCP Utilization has no neutral value, so no used server means 0. Tool calls are counted over all time, so heavy users reach 20 quickly.
 
-MCP servers are read from `~/.copilot/mcp-config.json`, `~/.vscode/mcp.json`, `%APPDATA%\Code\User\mcp.json`, `%APPDATA%\Code - Insiders\User\mcp.json`, `./.vscode/mcp.json` and `./.github/copilot/mcp.json`; a server listed in more than one file counts once.
+MCP servers are read from `~/.copilot/mcp-config.json`, `~/.vscode/mcp.json`, `%APPDATA%\Code\User\mcp.json`, `%APPDATA%\Code - Insiders\User\mcp.json`, `./.vscode/mcp.json`, `./.github/copilot/mcp.json` and `~/.allx/config.json`; a server listed in more than one file counts once (`-` and `_` in names are treated as the same).
 
 ## IDE Auto-Detection
 
-By default, copilot-lens finds whichever IDE log was modified most recently. No `--ide` flag needed. Force one with `--ide=vscode`, `--ide=idea`, `--ide=cursor`, `--ide=windsurf`, or `--ide=cli` (Copilot CLI sessions only). In auto mode, CLI sessions are always included, and VS Code chat sessions are included unless `--log` is given.
+By default, copilot-lens finds whichever IDE log was modified most recently. No `--ide` flag needed. Force one with `--ide=vscode`, `--ide=idea`, `--ide=cursor`, `--ide=windsurf`, or `--ide=cli` (Copilot CLI and allx only). In auto mode, CLI sessions and allx logs are always included, and VS Code chat sessions are included unless `--log` is given.
 
 ## Configuration
 
@@ -187,6 +188,7 @@ log.windsurf=${APPDATA}/Windsurf/logs/**/output_logging*.log
 cache.enabled=true
 cli.enabled=true
 chatsession.enabled=true
+allx.enabled=true
 ```
 
 `init` only writes the project-level file. `~/.copilot-lens/config.properties` is a fallback consulted when no project config exists; it is never created or modified by `init`.
@@ -217,6 +219,7 @@ copilot-lens/
 │   │   ├── VsCodeForkParser.java   Cursor / Windsurf (VSCode fork)
 │   │   ├── IntelliJParser.java     Plain-text log format
 │   │   ├── CopilotCliParser.java   Copilot CLI events.jsonl
+│   │   ├── AllxParser.java         allx CLI audit log and prompts
 │   │   └── VsCodeChatParser.java   VS Code chat sessions
 │   ├── analyzer/
 │   │   ├── TokenCounter.java       BPE token counting (jtokkit)

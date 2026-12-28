@@ -126,7 +126,7 @@ Prints the 0–100 Effectiveness Score with all 5 categories and improvement tip
 
 ### `copilot-lens mcp` (Windows only for invocation counts)
 
-Lists configured MCP servers (including `~/.copilot/mcp-config.json`) and how many times each was called in Copilot CLI and VS Code chat sessions. Helps identify MCP servers you configured but never use.
+Lists configured MCP servers (including `~/.copilot/mcp-config.json` and `~/.allx/config.json`) and how many times each was called in Copilot CLI, VS Code chat and allx sessions. Helps identify MCP servers you configured but never use.
 
 ### `copilot-lens search "<query>"` (Windows only for full coverage)
 
@@ -199,6 +199,9 @@ cache.enabled=true
 # Copilot CLI and VS Code chat sessions
 cli.enabled=true
 chatsession.enabled=true
+
+# allx CLI (~/.allx); allx.home overrides the folder
+allx.enabled=true
 ```
 
 Lookup order (highest priority first):
@@ -237,6 +240,7 @@ Full step-by-step instructions for VSCode, IntelliJ, Cursor, and Windsurf (menu 
 - **Requests** = model calls; this is not the premium request count. **Premium requests** is what Copilot CLI reports.
 - **Tokens** come from Copilot's own usage data where available, otherwise from a BPE count of the logged request body. See the data sources table in the [README](../README.md#data-sources).
 - **Active on N of M days** = days with activity out of the calendar span.
+- **SOURCES** splits the totals into VS Code, Copilot CLI and allx.
 
 ### HTML Report
 

@@ -17,8 +17,9 @@ import java.util.Set;
  * data, with 5 categories weighted equally at 20 points each.
  *
  * <ul>
- *   <li><b>Prompt Quality</b>: average length of the prompts in VS Code chat
- *       sessions (100+ chars = 20, 50+ = 15, 20+ = 10, else 5).</li>
+ *   <li><b>Prompt Quality</b>: average length of the prompts typed in VS Code
+ *       chat, Copilot CLI and allx (100+ chars = 20, 50+ = 15, 20+ = 10,
+ *       else 5).</li>
  *   <li><b>Tool Utilization</b>: tool calls, linear up to 3,000 = 20.</li>
  *   <li><b>Efficiency</b>: share of CLI input tokens served from the prompt
  *       cache, linear up to 90% = 20.</li>
@@ -90,6 +91,12 @@ public class EffectivenessScorer {
         long chars = 0;
         int prompts = 0;
         for (CopilotRequest r : requests) {
+            // A Copilot CLI record sums the prompts of many calls.
+            if (r.aggregate() != null) {
+                chars += r.aggregate().promptChars();
+                prompts += r.aggregate().prompts();
+                continue;
+            }
             // Summaries are generated log text, not something the user typed.
             String text = r.promptText() == null ? "" : r.promptText().strip();
             if (text.isEmpty()) continue;
@@ -175,13 +182,14 @@ public class EffectivenessScorer {
     private List<String> generateTips(CategoryScore pq, CategoryScore tu, CategoryScore ef,
                                       CategoryScore mu, CategoryScore en) {
         List<String> tips = new ArrayList<>();
-        if (pq.score() < 15) {
+        // A neutral score means there is no data, so there is nothing to advise.
+        if (pq.score() < 15 && !pq.detail().endsWith("(neutral)")) {
             tips.add("Add more context, expected behavior and constraints to your prompts.");
         }
         if (tu.score() < 15) {
             tips.add("Let agent mode search, edit and run for you instead of pasting code into chat.");
         }
-        if (ef.score() < 15) {
+        if (ef.score() < 15 && !ef.detail().endsWith("(neutral)")) {
             tips.add("Low cache reuse: continue in the same session and avoid switching models mid-task.");
         }
         if (mu.score() < 15) {

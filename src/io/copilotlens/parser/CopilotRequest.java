@@ -56,7 +56,7 @@ public record CopilotRequest(
 
     /** Cache tokens are part of inputTokens, not in addition to it. */
     public record Aggregate(int requests, long cacheReadTokens, long cacheWriteTokens,
-                            double premiumRequests) {}
+                            double premiumRequests, int prompts, long promptChars) {}
 
     /** A record for one API call. */
     public CopilotRequest(LocalDateTime timestamp, Ide ide, String endpoint,

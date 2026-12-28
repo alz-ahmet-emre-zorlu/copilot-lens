@@ -72,6 +72,12 @@ public class CopilotCliParser {
         int out;
     }
 
+    /** Prompts typed by the user that are not yet part of a record. */
+    private static final class Prompts {
+        int count;
+        long chars;
+    }
+
     public List<CopilotRequest> parse(Path events, String sessionId) throws IOException {
         List<CopilotRequest> result = new ArrayList<>();
         Map<String, long[]> previous = new HashMap<>();
@@ -79,6 +85,7 @@ public class CopilotCliParser {
         Map<String, Call> pending = new LinkedHashMap<>();
         String cwd = null;
         List<String> tools = new ArrayList<>();
+        Prompts prompts = new Prompts();
         int lineNo = 0;
 
         // InputStreamReader replaces malformed bytes instead of failing the file.
@@ -89,7 +96,8 @@ public class CopilotCliParser {
                 lineNo++;
                 if (!line.contains("\"session.start\"") && !line.contains("\"session.shutdown\"")
                         && !line.contains("\"assistant.message\"")
-                        && !line.contains("\"tool.execution_start\"")) continue;
+                        && !line.contains("\"tool.execution_start\"")
+                        && !line.contains("\"user.message\"")) continue;
                 JsonObject event;
                 try {
                     event = JsonParser.parseString(line).getAsJsonObject();
@@ -109,6 +117,16 @@ public class CopilotCliParser {
                     String tool = string(data, "toolName");
                     String server = string(data, "mcpServerName");
                     if (tool != null) tools.add(server == null ? tool : "mcp:" + server + "/" + tool);
+                    continue;
+                }
+                if ("user.message".equals(type)) {
+                    // Sub-agent and autopilot messages carry an agentId or a source.
+                    String content = string(data, "content");
+                    if (content != null && !content.isBlank() && !event.has("agentId")
+                            && string(data, "source") == null) {
+                        prompts.count++;
+                        prompts.chars += content.strip().length();
+                    }
                     continue;
                 }
                 LocalDateTime ts = time(string(event, "timestamp"));
@@ -156,19 +174,21 @@ public class CopilotCliParser {
                         if (d[0] == 0 && d[1] == 0 && d[2] == 0) continue;
                         result.add(record(ts, sessionId, cwd, model,
                                 clamp(d[1]), clamp(d[2]),
-                                new CopilotRequest.Aggregate(clamp(d[0]), d[3], d[4], dCost), tools));
+                                new CopilotRequest.Aggregate(clamp(d[0]), d[3], d[4], dCost,
+                                        prompts.count, prompts.chars), tools));
                         tools = new ArrayList<>();
+                        prompts = new Prompts();
                     }
                 }
             }
         }
 
-        addPending(result, pending.values(), sessionId, cwd, tools);
+        addPending(result, pending.values(), sessionId, cwd, tools, prompts);
         return result;
     }
 
     private void addPending(List<CopilotRequest> result, Iterable<Call> calls,
-                            String sessionId, String cwd, List<String> tools) {
+                            String sessionId, String cwd, List<String> tools, Prompts prompts) {
         record Key(LocalDate day, String model) {}
         Map<Key, List<Call>> groups = new LinkedHashMap<>();
         for (Call c : calls) {
@@ -179,9 +199,12 @@ public class CopilotCliParser {
         groups.forEach((key, list) -> {
             long out = list.stream().mapToLong(c -> c.out).sum();
             result.add(record(list.get(list.size() - 1).ts, sessionId, cwd, key.model(),
-                    0, clamp(out), new CopilotRequest.Aggregate(list.size(), 0, 0, 0),
+                    0, clamp(out), new CopilotRequest.Aggregate(list.size(), 0, 0, 0,
+                            prompts.count, prompts.chars),
                     new ArrayList<>(remaining)));
             remaining.clear();
+            prompts.count = 0;
+            prompts.chars = 0;
         });
     }
 

@@ -13,6 +13,7 @@ import io.copilotlens.analyzer.TrendAggregator.TrendPoint;
 import io.copilotlens.config.CopilotLensConfig;
 import io.copilotlens.detector.IdeDetector;
 import io.copilotlens.detector.McpScanner;
+import io.copilotlens.parser.AllxParser;
 import io.copilotlens.parser.CopilotCliParser;
 import io.copilotlens.parser.CopilotRequest;
 import io.copilotlens.parser.IntelliJParser;
@@ -144,8 +145,8 @@ public class Main {
 
     /**
      * Everything the reporting commands work on: IDE logs, VSCode chat
-     * sessions and Copilot CLI sessions, in time order. {@code --log} reads
-     * only that file.
+     * sessions, Copilot CLI sessions and allx logs, in time order. {@code --log}
+     * reads only that file.
      */
     static List<CopilotRequest> loadRequests(Args params) throws Exception {
         CopilotLensConfig cfg = CopilotLensConfig.load();
@@ -154,6 +155,10 @@ public class Main {
         if (params.logFile == null && cfg.getBool("cli.enabled")
                 && (params.ide == Args.Ide.IDE_AUTO || params.ide == Args.Ide.IDE_CLI)) {
             cli = cliParser.parseAll(cfg.getPath("cli.sessions"));
+        }
+        if (params.logFile == null && cfg.getBool("allx.enabled")
+                && (params.ide == Args.Ide.IDE_AUTO || params.ide == Args.Ide.IDE_CLI)) {
+            cli.addAll(new AllxParser().parse(cfg.getPath("allx.home")));
         }
 
         List<CopilotRequest> all = new ArrayList<>();
@@ -410,6 +415,7 @@ public class Main {
             System.out.println("  ~/.copilot/mcp-config.json");
             System.out.println("  ~/.vscode/mcp.json");
             System.out.println("  %APPDATA%\\Code\\User\\mcp.json");
+            System.out.println("  ~/.allx/config.json");
             System.out.println("  <project>/.vscode/mcp.json");
             return;
         }

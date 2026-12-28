@@ -23,6 +23,7 @@ import java.util.Set;
  * <pre>
  *   ~/.copilot/mcp-config.json
  *   ~/.vscode/mcp.json
+ *   ~/.allx/config.json
  *   %APPDATA%\Code\User\mcp.json
  *   %APPDATA%\Code - Insiders\User\mcp.json
  *   &lt;cwd&gt;/.vscode/mcp.json
@@ -56,7 +57,8 @@ public class McpScanner {
 
     /**
      * Scan all known config locations and return the union of configured
-     * server names (case-sensitive, in the order first encountered).
+     * server names, in the order first encountered. Names that only differ in
+     * case or punctuation are the same server.
      */
     public List<McpServer> scanAll() {
         List<Path> candidates = configCandidates();
@@ -65,7 +67,7 @@ public class McpScanner {
         for (Path p : candidates) {
             List<String> names = readServerNames(p);
             for (String n : names) {
-                if (seen.add(n)) {
+                if (seen.add(key(n))) {
                     out.add(new McpServer(n, p));
                 }
             }
@@ -107,6 +109,7 @@ public class McpScanner {
         if (userHome != null) {
             out.add(userHome.resolve(".copilot").resolve("mcp-config.json"));
             out.add(userHome.resolve(".vscode").resolve("mcp.json"));
+            out.add(userHome.resolve(".allx").resolve("config.json"));
         }
         if (appData != null && !appData.isEmpty()) {
             out.add(java.nio.file.Paths.get(appData, "Code", "User", "mcp.json"));

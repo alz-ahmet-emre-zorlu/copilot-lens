@@ -58,7 +58,14 @@ public class CopilotLensConfig {
         // Copilot CLI session-state reader (real token counts).
         props.setProperty("cli.enabled", "true");
         props.setProperty("cli.sessions",
-                Paths.get(System.getProperty("user.home"), ".copilot", "session-state").toString());        // Layer 3: user-level config (~/.copilot-lens/config.properties)
+                Paths.get(System.getProperty("user.home"), ".copilot", "session-state").toString());
+
+        // allx CLI audit log and prompt history.
+        props.setProperty("allx.enabled", "true");
+        props.setProperty("allx.home",
+                Paths.get(System.getProperty("user.home"), ".allx").toString());
+
+        // Layer 3: user-level config (~/.copilot-lens/config.properties)
         if (Files.exists(USER_CONFIG)) {
             loadFrom(USER_CONFIG);
         }
@@ -208,6 +215,11 @@ public class CopilotLensConfig {
             # Token usage from ~/.copilot/session-state/*/events.jsonl.
             cli.enabled=true
             # cli.sessions=C:/Users/<you>/.copilot/session-state
+
+            # --- allx CLI ---
+            # Token usage, tools and prompts from ~/.allx.
+            allx.enabled=true
+            # allx.home=C:/Users/<you>/.allx
             """;
         Files.writeString(Paths.get("config.properties"), content);
     }

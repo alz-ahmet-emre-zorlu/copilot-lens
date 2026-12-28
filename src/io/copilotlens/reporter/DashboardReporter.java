@@ -42,7 +42,8 @@ public class DashboardReporter {
     public record Summary(Usage all, Usage recent, LocalDate firstDay, LocalDate lastDay,
                           int activeDays, long noTokenRequests, double premiumRequests,
                           Map<LocalDate, Usage> recentDays, Map<String, Usage> models,
-                          Map<String, Usage> recentModels) {}
+                          Map<String, Usage> recentModels, Map<String, Usage> sources,
+                          Map<String, Usage> recentSources) {}
 
     private static final int WIDTH = 74;
     private static final int MAX_MODELS = 8;
@@ -67,6 +68,8 @@ public class DashboardReporter {
         Map<String, Usage> models = new LinkedHashMap<>();
         Map<String, Usage> recentModels = new LinkedHashMap<>();
         Map<LocalDate, Usage> recentDays = new TreeMap<>();
+        Map<String, Usage> sources = new LinkedHashMap<>();
+        Map<String, Usage> recentSources = new LinkedHashMap<>();
         LocalDate from = today.minusDays(days - 1L);
         for (LocalDate d = from; !d.isAfter(today); d = d.plusDays(1)) {
             recentDays.put(d, new Usage());
@@ -83,15 +86,26 @@ public class DashboardReporter {
             if (inWindow != null) {
                 inWindow.add(r);
                 recentModels.computeIfAbsent(model, k -> new Usage()).add(r);
+                recentSources.computeIfAbsent(source(r), k -> new Usage()).add(r);
             }
             if (r.tokenSource() == CopilotRequest.TokenSource.NONE) noTokens += r.requestCount();
             if (r.aggregate() != null) premium += r.aggregate().premiumRequests();
+            sources.computeIfAbsent(source(r), k -> new Usage()).add(r);
         }
         recentDays.values().forEach(recent::add);
         LocalDate first = perDay.isEmpty() ? today : ((TreeMap<LocalDate, Usage>) perDay).firstKey();
         LocalDate last = perDay.isEmpty() ? today : ((TreeMap<LocalDate, Usage>) perDay).lastKey();
         return new Summary(all, recent, first, last, perDay.size(), noTokens, premium,
-                recentDays, models, recentModels);
+                recentDays, models, recentModels, sources, recentSources);
+    }
+
+    private static String source(CopilotRequest r) {
+        if ("allx".equals(r.endpoint())) return "allx";
+        return switch (r.ide()) {
+            case CLI -> "Copilot CLI";
+            case VSCODE -> "VS Code";
+            default -> r.ide().name();
+        };
     }
 
     public void print(Summary s, Score score) {
@@ -102,6 +116,7 @@ public class DashboardReporter {
         }
         allTime(s);
         recentDays(s);
+        sources(s);
         models(s);
         scoreSection(score);
         System.out.println();
@@ -157,6 +172,22 @@ public class DashboardReporter {
     private String usageRow(String label, Usage u) {
         return String.format(Locale.ROOT, "  %-10s %,9d %9s %9s %9s", label, u.requests,
                 compact(u.input), compact(u.output), compact(u.total()));
+    }
+
+    private void sources(Summary s) {
+        section("SOURCES", "all time");
+        line(GRAY, String.format(Locale.ROOT, "  %-22s %9s %8s %8s %8s %8s", "source",
+                "requests", "input", "output", "total", "last " + s.recentDays().size() + "d"));
+        s.sources().entrySet().stream()
+                .sorted(Comparator.comparingLong((Map.Entry<String, Usage> e) -> e.getValue().total())
+                        .reversed())
+                .forEach(e -> {
+                    Usage u = e.getValue();
+                    Usage recent = s.recentSources().get(e.getKey());
+                    System.out.println(String.format(Locale.ROOT, "  %-22s %,9d %8s %8s %8s %8s",
+                            e.getKey(), u.requests, dash(u.input), dash(u.output), dash(u.total()),
+                            dash(recent == null ? 0 : recent.total())));
+                });
     }
 
     private void models(Summary s) {
