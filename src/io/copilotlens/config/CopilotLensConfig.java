@@ -21,7 +21,7 @@ import java.util.Properties;
  *   log.windsurf          Windsurf output_logging glob (Codeium VSCode-fork)
  *   state.dir             Where to keep the parsed request cache
  *   cache.enabled         Cache parsed requests across runs
- *   chatsession.enabled   Read VSCode chat sessions from state.vscdb (experimental)
+ *   chatsession.enabled   Read VSCode chat sessions (tokens, prompts, tools)
  *   chatsession.maxBytes  Skip session JSON files larger than this many bytes
  */
 public class CopilotLensConfig {
@@ -49,14 +49,8 @@ public class CopilotLensConfig {
         props.setProperty("log.windsurf", "${APPDATA}/Windsurf/logs/**/output_logging*.log");
         props.setProperty("state.dir", DEFAULT_HOME.toString());
         props.setProperty("cache.enabled", "true");
-        // VSCode chat-session SQLite/JSON reader is opt-in.
-        // Default OFF so existing users see no behaviour change.
-        // When OFF we keep the existing log-file-only pipeline.
-        // When ON we open per-workspace state.vscdb files (read-only) and
-        // walk <wsId>/chatSessions/<sessionId>.{json,jsonl} for prompt text,
-        // tool calls, and per-turn model/latency that the log file does not
-        // carry. See docs/FEATURES_PLAN.md for details.
-        props.setProperty("chatsession.enabled", "false");
+        // VSCode chat sessions carry the token counts the logs lack.
+        props.setProperty("chatsession.enabled", "true");
         // 200 MB cap matches pavanvamsi3/copilot-lens's MAX_FILE_SIZE; tunable
         // down for low-memory machines.
         props.setProperty("chatsession.maxBytes", "209715200");
@@ -203,15 +197,11 @@ public class CopilotLensConfig {
             # Cache parsed requests per log file (unchanged files are not parsed again)
             cache.enabled=true
 
-            # --- Experimental: VSCode chat-session reader ---
-            # When enabled, copilot-lens reads per-workspace state.vscdb SQLite
-            # files plus <wsId>\\chatSessions\\<sessionId>.{json,jsonl} to capture
-            # the real prompt text, assistant response, and tool calls for each
-            # VSCode chat turn. The log file alone only carries model/latency.
-            #
-            # Requires sqlite-jdbc-X.Y.Z.jar in lib/ (downloaded by build.sh).
-            # Default OFF so existing runs are unaffected. See docs/FEATURES_PLAN.md.
-            chatsession.enabled=false
+            # --- VSCode chat sessions ---
+            # Token counts and tool calls per chat turn, from
+            # %APPDATA%/Code/User/workspaceStorage/<wsId>/chatSessions/.
+            # Windows only. Files above maxBytes are skipped.
+            chatsession.enabled=true
             chatsession.maxBytes=209715200
 
             # --- Copilot CLI ---

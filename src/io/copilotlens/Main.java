@@ -19,9 +19,7 @@ import io.copilotlens.parser.IntelliJParser;
 import io.copilotlens.parser.LogParser;
 import io.copilotlens.parser.VsCodeForkParser;
 import io.copilotlens.parser.VsCodeParser;
-import io.copilotlens.parser.VsCodeSessionDb;
-import io.copilotlens.parser.VsCodeSessionJson;
-import io.copilotlens.parser.VsCodeSessionJsonl;
+import io.copilotlens.parser.VsCodeChatParser;
 import io.copilotlens.reporter.CliReporter;
 import io.copilotlens.reporter.HtmlReporter;
 import io.copilotlens.reporter.JsonReporter;
@@ -163,9 +161,14 @@ public class Main {
                     System.err.println("[log] skipped " + log.path() + ": " + e.getMessage());
                 }
             }
-            if (cache != null) cache.save();
             removeLoggedCliCalls(all, cliParser.customCalls());
-            all = new ArrayList<>(enrichWithChatSessions(all));
+            if (params.logFile == null
+                    && (params.ide == Args.Ide.IDE_AUTO || params.ide == Args.Ide.IDE_VSCODE)) {
+                List<CopilotRequest> chat = loadChatSessions(cfg, cache);
+                removeLoggedChatCalls(all, chat);
+                all.addAll(chat);
+            }
+            if (cache != null) cache.save();
         }
         all.addAll(cli);
         all.sort(java.util.Comparator.comparing(CopilotRequest::timestamp));
@@ -181,11 +184,33 @@ public class Main {
      */
     static void removeLoggedCliCalls(List<CopilotRequest> logged,
                                      List<CopilotCliParser.CustomCall> calls) {
+        removeMatching(logged, calls, r -> "copilotLanguageModelWrapper".equals(r.provider()), 5);
+    }
+
+    /**
+     * The VSCode log has one line per LLM call, without tokens. Calls that are
+     * also a chat session round are counted from the session file.
+     */
+    static void removeLoggedChatCalls(List<CopilotRequest> logged, List<CopilotRequest> chat) {
+        List<CopilotCliParser.CustomCall> calls = chat.stream()
+                .filter(r -> r.model() != null)
+                .sorted(java.util.Comparator.comparing(CopilotRequest::timestamp))
+                .map(r -> new CopilotCliParser.CustomCall(r.timestamp(), r.model()))
+                .toList();
+        // The log line is written when the response ends, after the round starts.
+        removeMatching(logged, calls, r -> r.ide() == CopilotRequest.Ide.VSCODE, 15);
+    }
+
+    /** Drops at most one eligible log entry of the same model per call. */
+    private static void removeMatching(List<CopilotRequest> logged,
+                                       List<CopilotCliParser.CustomCall> calls,
+                                       java.util.function.Predicate<CopilotRequest> eligible,
+                                       int secondsAfter) {
         if (calls.isEmpty()) return;
         java.util.Map<String, java.util.TreeMap<java.time.LocalDateTime,
                 java.util.ArrayDeque<CopilotRequest>>> byModel = new java.util.HashMap<>();
         for (CopilotRequest r : logged) {
-            if (!"copilotLanguageModelWrapper".equals(r.provider()) || r.model() == null) continue;
+            if (r.model() == null || !eligible.test(r)) continue;
             byModel.computeIfAbsent(r.model(), k -> new java.util.TreeMap<>())
                     .computeIfAbsent(r.timestamp(), k -> new java.util.ArrayDeque<>())
                     .add(r);
@@ -197,7 +222,7 @@ public class Main {
             if (times == null) continue;
             var t = call.timestamp().withNano(0);
             var near = times.ceilingEntry(t.minusSeconds(5));
-            if (near == null || near.getKey().isAfter(t.plusSeconds(5))) continue;
+            if (near == null || near.getKey().isAfter(t.plusSeconds(secondsAfter))) continue;
             duplicates.add(near.getValue().poll());
             if (near.getValue().isEmpty()) times.remove(near.getKey());
         }
@@ -613,111 +638,29 @@ public class Main {
     }
 
     /**
-     * P0 step 9: VSCode chat-session reader integration. Walks
-     * {@code %APPDATA%\Code\User\workspaceStorage\*\state.vscdb} to find
-     * the chat session index, then parses each {@code chatSessions\<id>.{json,jsonl}}
-     * file into one {@link CopilotRequest} per turn. Appended to the input
-     * list and returned.
-     *
-     * <p>Gated by {@code chatsession.enabled=true} in config. Default OFF
-     * so existing runs are unchanged. Returns the input list unchanged
-     * when disabled or when no VSCode install is present.
-     *
-     * <p>All errors are swallowed: missing VSCode, corrupt SQLite, oversized
-     * session files, malformed JSON, or missing gson/sqlite-jdbc on classpath
-     * all result in a quiet skip. The flag is opt-in; we never break a run.
+     * One record per LLM call of every VSCode chat session, which is where
+     * VSCode keeps the token counts. Gated by {@code chatsession.enabled}.
      */
-    static List<CopilotRequest> enrichWithChatSessions(List<CopilotRequest> existing) {
-        CopilotLensConfig cfg = CopilotLensConfig.load();
-        if (!cfg.getBool("chatsession.enabled")) return existing;
+    static List<CopilotRequest> loadChatSessions(CopilotLensConfig cfg, LogCache cache) {
         String appdata = System.getenv("APPDATA");
-        if (appdata == null || appdata.isEmpty()) {
-            // Non-Windows hosts (macOS, Linux) don't set %APPDATA%.
-            // Don't silently swallow: tell the user the feature ran but
-            // found no session data, so they know to set it on Windows.
-            DebugLog.warn("chatsession.enabled=true but APPDATA is unset "
-                    + "(non-Windows host). Session data unavailable. "
-                    + "Run on Windows or set APPDATA to your VSCode User dir.");
-            return existing;
+        if (!cfg.getBool("chatsession.enabled") || appdata == null || appdata.isEmpty()) {
+            return new ArrayList<>();
         }
-        Path userRoot = Paths.get(appdata, "Code", "User");
-        if (!Files.isDirectory(userRoot)) return existing;
-
         long maxBytes;
         try { maxBytes = Long.parseLong(cfg.get("chatsession.maxBytes")); }
-        catch (NumberFormatException e) { maxBytes = 200_000_000L; }
+        catch (NumberFormatException e) { maxBytes = 209_715_200L; }
 
-        VsCodeSessionDb db = new VsCodeSessionDb();
-        VsCodeSessionJson jsonParser = new VsCodeSessionJson(maxBytes);
-        VsCodeSessionJsonl jsonlParser = new VsCodeSessionJsonl(maxBytes);
-
-        List<CopilotRequest> added = new ArrayList<>();
-        List<VsCodeSessionDb.WorkspaceSessions> workspaces;
-        try { workspaces = db.loadAll(userRoot); }
-        catch (NoClassDefFoundError | Exception e) {
-            // sqlite-jdbc or gson missing — silently skip
-            return existing;
-        }
-
-        int sessionsParsed = 0, sessionsSkipped = 0;
-        for (var ws : workspaces) {
-            Path chatSessionsDir = ws.stateDb().getParent().resolve("chatSessions");
-            if (!Files.isDirectory(chatSessionsDir)) continue;
-            for (var entry : ws.sessions()) {
-                if (entry.isEmpty()) continue;
-                String sessionId = entry.sessionId();
-                Path jsonFile = chatSessionsDir.resolve(sessionId + ".json");
-                Path jsonlFile = chatSessionsDir.resolve(sessionId + ".jsonl");
-                Path sessionFile = Files.exists(jsonFile) ? jsonFile
-                        : (Files.exists(jsonlFile) ? jsonlFile : null);
-                if (sessionFile == null) {
-                    sessionsSkipped++;
-                    continue;
-                }
-                List<? extends Object> turns;
-                try {
-                    if (sessionFile.toString().endsWith(".json")) {
-                        turns = jsonParser.parse(sessionFile, entry.title(), ws.workspaceHash());
-                    } else {
-                        turns = jsonlParser.parse(sessionFile, entry.title(), ws.workspaceHash());
-                    }
-                } catch (Exception e) {
-                    sessionsSkipped++;
-                    continue;
-                }
-                if (turns == null) {
-                    sessionsSkipped++;
-                    continue;
-                }
-                for (Object o : turns) {
-                    if (o instanceof VsCodeSessionJson.SessionTurn jt) {
-                        added.add(CopilotRequest.ofSession(
-                                jt.timestamp(), CopilotRequest.Ide.VSCODE,
-                                jt.sessionId(), jt.agentId(),
-                                jt.promptText(), jt.responseText(),
-                                jt.toolNames(), jt.title(),
-                                ws.workspaceHash()));
-                    } else if (o instanceof VsCodeSessionJsonl.SessionTurn lt) {
-                        added.add(CopilotRequest.ofSession(
-                                lt.timestamp(), CopilotRequest.Ide.VSCODE,
-                                lt.sessionId(), lt.agentId(),
-                                lt.promptText(), lt.responseText(),
-                                lt.toolNames(), lt.title(),
-                                ws.workspaceHash()));
-                    }
-                }
-                sessionsParsed++;
+        VsCodeChatParser parser = new VsCodeChatParser(maxBytes);
+        // A session copied to another workspace must only count once.
+        java.util.Set<CopilotRequest> requests = new java.util.LinkedHashSet<>();
+        for (Path file : VsCodeChatParser.findSessions(Paths.get(appdata, "Code", "User"))) {
+            try {
+                requests.addAll(cache == null ? parser.parse(file) : cache.parse(file, parser));
+            } catch (Exception e) {
+                System.err.println("[chat] skipped " + file + ": " + e.getMessage());
             }
         }
-        if (sessionsParsed > 0 || sessionsSkipped > 0) {
-            System.err.println("[chatsession] parsed " + sessionsParsed +
-                    " sessions, skipped " + sessionsSkipped);
-        }
-
-        List<CopilotRequest> merged = new ArrayList<>(existing.size() + added.size());
-        merged.addAll(existing);
-        merged.addAll(added);
-        return merged;
+        return new ArrayList<>(requests);
     }
 
     static LogParser createParser(Args.Ide ide) {

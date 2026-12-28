@@ -73,8 +73,10 @@ public record CopilotRequest(
      *    üzerinden karakter tabanlı heuristic kullanıldı (düşük güven)
      *  - NONE: token bilgisi yok (log kaynağında token yok, tahmin de
      *    yapılamadı — yeni VSCode log formatında output hep buraya düşer)
+     *  - TURN_TOTAL: VS Code chat stores one output total per turn; a call of a
+     *    multi-call turn, whose output is not a single-call value
      */
-    public enum TokenSource { REPORTED, ESTIMATED, ESTIMATED_HEURISTIC, NONE }
+    public enum TokenSource { REPORTED, ESTIMATED, ESTIMATED_HEURISTIC, NONE, TURN_TOTAL }
 
     public int totalTokens() {
         return inputTokens + outputTokens;
@@ -154,26 +156,5 @@ public record CopilotRequest(
         return new CopilotRequest(ts, ide, endpoint, 0, 0, 1,
                 summary, null, model, provider, latencyMs, TokenSource.NONE,
                 null, null, null, null, null);
-    }
-
-    /**
-     * P0 factory: VSCode chat-session turn. Token counts are unknown
-     * (the JSON-RPC body isn't logged), so tokenSource is NONE and the
-     * rich prompt/response/tool fields carry the actual content.
-     *
-     * If a {@code tokenCounter} is supplied, BPE counts are computed
-     * from the prompt text so the rest of the report (totals, top-N)
-     * stays consistent. Pass {@code null} to leave inputTokens=0.
-     */
-    public static CopilotRequest ofSession(LocalDateTime ts, Ide ide,
-                                           String sessionId, String agent,
-                                           String promptText, String responseText,
-                                           List<String> toolsUsed,
-                                           String title, String workspaceHint) {
-        return new CopilotRequest(ts, ide, "vscode/chat/session", 0, 0,
-                toolsUsed == null ? 0 : toolsUsed.size(),
-                title == null ? promptText : title,
-                workspaceHint, null, null, null, TokenSource.NONE,
-                sessionId, agent, promptText, responseText, toolsUsed);
     }
 }

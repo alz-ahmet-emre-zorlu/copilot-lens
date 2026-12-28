@@ -132,9 +132,7 @@ public class EffectivenessScorer {
         for (CopilotRequest r : requests) {
             CopilotRequest.TokenSource ts = r.tokenSource() == null
                     ? CopilotRequest.TokenSource.NONE : r.tokenSource();
-            if (ts == CopilotRequest.TokenSource.REPORTED
-                    || ts == CopilotRequest.TokenSource.ESTIMATED
-                    || ts == CopilotRequest.TokenSource.ESTIMATED_HEURISTIC) {
+            if (ts != CopilotRequest.TokenSource.NONE) {
                 withTokens++;
             }
         }

@@ -61,14 +61,19 @@ public class StatsAggregator {
         // Averages only cover requests whose tokens are known.
         int inCount = requests.stream().filter(r -> r.inputTokens() > 0)
                 .mapToInt(CopilotRequest::requestCount).sum();
-        int outCount = requests.stream().filter(r -> r.outputTokens() > 0)
+        // A turn total covers all calls of its turn, so each of them counts.
+        int outCount = requests.stream()
+                .filter(r -> r.outputTokens() > 0
+                        || r.tokenSource() == CopilotRequest.TokenSource.TURN_TOTAL)
                 .mapToInt(CopilotRequest::requestCount).sum();
         // Max, top-N and tempo are per single request, so aggregates are left out.
         List<CopilotRequest> single = requests.stream()
                 .filter(r -> r.aggregate() == null)
                 .collect(Collectors.toList());
         int maxIn = single.stream().mapToInt(CopilotRequest::inputTokens).max().orElse(0);
-        int maxOut = single.stream().mapToInt(CopilotRequest::outputTokens).max().orElse(0);
+        int maxOut = single.stream()
+                .filter(r -> r.tokenSource() != CopilotRequest.TokenSource.TURN_TOTAL)
+                .mapToInt(CopilotRequest::outputTokens).max().orElse(0);
 
         List<CopilotRequest> largest = single.stream()
                 .filter(r -> r.inputTokens() > 0)
@@ -133,7 +138,7 @@ public class StatsAggregator {
         int reported = 0, estimated = 0, heuristic = 0, noneTok = 0;
         for (CopilotRequest r : requests) {
             switch (r.tokenSource() == null ? CopilotRequest.TokenSource.NONE : r.tokenSource()) {
-                case REPORTED -> reported += r.requestCount();
+                case REPORTED, TURN_TOTAL -> reported += r.requestCount();
                 case ESTIMATED -> estimated += r.requestCount();
                 case ESTIMATED_HEURISTIC -> heuristic += r.requestCount();
                 case NONE -> noneTok += r.requestCount();
