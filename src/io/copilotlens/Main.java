@@ -3,7 +3,6 @@ package io.copilotlens;
 import io.copilotlens.analyzer.Discoverer;
 import io.copilotlens.analyzer.Discoverer.Finding;
 import io.copilotlens.analyzer.EffectivenessScorer;
-import io.copilotlens.analyzer.IncrementalState;
 import io.copilotlens.analyzer.StatsAggregator;
 import io.copilotlens.analyzer.StatsAggregator.Report;
 import io.copilotlens.analyzer.TokenCounter;
@@ -31,7 +30,6 @@ import io.copilotlens.util.DebugLog;
 import io.copilotlens.watch.LogWatcher;
 
 import java.nio.file.Files;
-import java.nio.file.attribute.BasicFileAttributes;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -39,7 +37,6 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
 
 /**
  * copilot-lens CLI entry point.
@@ -139,24 +136,30 @@ public class Main {
      */
     static List<CopilotRequest> loadRequests(Args params) throws Exception {
         CopilotLensConfig cfg = CopilotLensConfig.load();
+        CopilotCliParser cliParser = new CopilotCliParser();
         List<CopilotRequest> cli = new ArrayList<>();
         if (params.logFile == null && cfg.getBool("cli.enabled")
                 && (params.ide == Args.Ide.IDE_AUTO || params.ide == Args.Ide.IDE_CLI)) {
-            cli = new CopilotCliParser().parseAll(cfg.getPath("cli.sessions"));
+            cli = cliParser.parseAll(cfg.getPath("cli.sessions"));
         }
 
         List<CopilotRequest> all = new ArrayList<>();
         if (params.ide != Args.Ide.IDE_CLI) {
-            Path log = null;
+            List<LogFile> logs = List.of();
             try {
-                log = resolveLog(params);
+                logs = resolveLogs(params);
             } catch (RuntimeException e) {
                 if (cli.isEmpty()) throw e;
             }
-            if (log != null) {
-                all.addAll(parseWithCache(new IncrementalState(), log,
-                        createParser(log, params), params));
+            for (LogFile log : logs) {
+                try {
+                    all.addAll(createParser(log.ide()).parse(log.path()));
+                } catch (java.io.IOException e) {
+                    if (params.logFile != null) throw e;
+                    System.err.println("[log] skipped " + log.path() + ": " + e.getMessage());
+                }
             }
+            removeLoggedCliCalls(all, cliParser.customCalls());
             all = new ArrayList<>(enrichWithChatSessions(all));
         }
         all.addAll(cli);
@@ -164,70 +167,46 @@ public class Main {
         return all;
     }
 
+    record LogFile(Path path, Args.Ide ide) {}
+
     /**
-     * Incremental parse: onceki cache + dosyanin yeni byte'lari.
-     * Ilk calistirma tam parse, sonrakiler delta.
+     * VSCode writes a wrapper log line for every custom-endpoint model call the
+     * agent host makes; those calls are already counted by the CLI records.
+     * Drops one matching log entry per call.
      */
-    static List<CopilotRequest> parseWithCache(IncrementalState state, Path log,
-                                                LogParser parser, Args params) throws Exception {
-        CopilotLensConfig cfg = CopilotLensConfig.load();
-        boolean useCache = cfg.getBool("cache.enabled");
-
-        if (!useCache || params.logFile != null) {
-            // Manuel log veya cache kapali: full parse
-            return parser.parse(log);
+    static void removeLoggedCliCalls(List<CopilotRequest> logged,
+                                     List<CopilotCliParser.CustomCall> calls) {
+        if (calls.isEmpty()) return;
+        java.util.Map<String, java.util.TreeMap<java.time.LocalDateTime,
+                java.util.ArrayDeque<CopilotRequest>>> byModel = new java.util.HashMap<>();
+        for (CopilotRequest r : logged) {
+            if (!"copilotLanguageModelWrapper".equals(r.provider()) || r.model() == null) continue;
+            byModel.computeIfAbsent(r.model(), k -> new java.util.TreeMap<>())
+                    .computeIfAbsent(r.timestamp(), k -> new java.util.ArrayDeque<>())
+                    .add(r);
         }
-
-        long currentSize = Files.size(log);
-        // Use normalized path for state lookup
-        String normalizedPath = log.toString().replace('\\', '/');
-        long offset = state.getReadOffset(normalizedPath, currentSize);
-
-        if (offset == currentSize) {
-            // Yeni veri yok, cache dondur
-            List<CopilotRequest> cached = state.getAllCached();
-            System.err.println("[cache] Using cached data (" + cached.size() +
-                    " requests, no new data since last run)");
-            return cached;
+        java.util.Set<CopilotRequest> duplicates =
+                java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (CopilotCliParser.CustomCall call : calls) {
+            var times = byModel.get(call.model());
+            if (times == null) continue;
+            var t = call.timestamp().withNano(0);
+            var near = times.ceilingEntry(t.minusSeconds(5));
+            if (near == null || near.getKey().isAfter(t.plusSeconds(5))) continue;
+            duplicates.add(near.getValue().poll());
+            if (near.getValue().isEmpty()) times.remove(near.getKey());
         }
-
-        List<CopilotRequest> newRequests;
-        if (offset == 0) {
-            // First scan or rotated
-            newRequests = parser.parse(log);
-            System.err.println("[parse] Full scan: " + newRequests.size() + " requests");
-        } else {
-            // Incremental: read only new bytes
-            Path tempSlice = Files.createTempFile("copilot-lens-delta-", ".log");
-            try (var channel = java.nio.channels.FileChannel.open(log, java.nio.file.StandardOpenOption.READ)) {
-                channel.position(offset);
-                java.nio.ByteBuffer buf = java.nio.ByteBuffer.allocate((int) (currentSize - offset));
-                channel.read(buf);
-                Files.writeString(tempSlice, new String(buf.array()));
-            }
-            newRequests = parser.parse(tempSlice);
-            Files.deleteIfExists(tempSlice);
-            System.err.println("[parse] Delta scan: " + newRequests.size() +
-                    " new requests (offset " + offset + " -> " + currentSize + ")");
-        }
-
-        state.addRequests(newRequests);
-
-        // Record state (with normalized path)
-        BasicFileAttributes attrs = Files.readAttributes(log, BasicFileAttributes.class);
-        state.recordParsed(normalizedPath, currentSize, attrs.lastModifiedTime().toMillis(),
-                state.getAllCached().size());
-
-        return state.getAllCached();
+        logged.removeIf(duplicates::contains);
     }
 
     static void runWatch(Args params) throws Exception {
         if (params.ide == Args.Ide.IDE_CLI) {
             throw new IllegalArgumentException("watch follows IDE log files; it does not support --ide=cli");
         }
-        Path log = resolveLog(params);
-        LogParser parser = createParser(log, params);
-        new LogWatcher(log, parser, new CliReporter(!params.noAnsi)).watch();
+        LogFile log = resolveLogs(params).stream()
+                .max(java.util.Comparator.comparingLong(l -> l.path().toFile().lastModified()))
+                .orElseThrow();
+        new LogWatcher(log.path(), createParser(log.ide()), new CliReporter(!params.noAnsi)).watch();
     }
 
     static void runInit(Args params) throws Exception {
@@ -601,27 +580,31 @@ public class Main {
         cli.printTrend(points, period, all.size());
     }
 
-    static Path resolveLog(Args params) {
-        if (params.logFile != null) return params.logFile;
+    /** {@code --log}, or every log file of the selected IDE (all IDEs for auto). */
+    static List<LogFile> resolveLogs(Args params) {
+        if (params.logFile != null) return List.of(new LogFile(params.logFile, params.ide));
 
         IdeDetector detector = new IdeDetector();
-        Optional<Path> detected;
-
-        switch (params.ide) {
-            case IDE_VSCODE -> detected = detector.findVsCodeLog();
-            case IDE_INTELLIJ -> detected = detector.findIntelliJLog();
-            case IDE_CURSOR -> detected = detector.findCursorLog();
-            case IDE_WINDSURF -> detected = detector.findWindsurfLog();
-            default -> detected = detector.findAnyLog();
+        List<LogFile> logs = new ArrayList<>();
+        for (var source : List.of(
+                java.util.Map.entry(Args.Ide.IDE_INTELLIJ, "log.idea"),
+                java.util.Map.entry(Args.Ide.IDE_VSCODE, "log.vscode"),
+                java.util.Map.entry(Args.Ide.IDE_CURSOR, "log.cursor"),
+                java.util.Map.entry(Args.Ide.IDE_WINDSURF, "log.windsurf"))) {
+            if (params.ide != Args.Ide.IDE_AUTO && params.ide != source.getKey()) continue;
+            for (Path path : detector.findLogs(source.getValue())) {
+                logs.add(new LogFile(path, source.getKey()));
+            }
         }
 
-        return detected.orElseThrow(() -> {
+        if (logs.isEmpty()) {
             String msg = "Log file not found.\n";
             msg += "  Pass --log=<path> manually, then enable verbose log\n";
             msg += "  for the IDE you use. See docs/LOG_ACTIVATION.md for\n";
             msg += "  VSCode, IntelliJ, Windsurf, and Cursor setup steps.";
-            return new RuntimeException(msg);
-        });
+            throw new RuntimeException(msg);
+        }
+        return logs;
     }
 
     /**
@@ -732,9 +715,9 @@ public class Main {
         return merged;
     }
 
-    static LogParser createParser(Path log, Args params) {
+    static LogParser createParser(Args.Ide ide) {
         TokenCounter counter = new TokenCounter();
-        return switch (params.ide) {
+        return switch (ide) {
             case IDE_INTELLIJ -> new IntelliJParser(counter);
             case IDE_CURSOR -> new VsCodeForkParser(counter, CopilotRequest.Ide.CURSOR);
             case IDE_WINDSURF -> new VsCodeForkParser(counter, CopilotRequest.Ide.WINDSURF);

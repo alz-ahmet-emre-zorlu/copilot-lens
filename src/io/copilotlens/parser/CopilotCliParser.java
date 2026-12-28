@@ -32,6 +32,17 @@ import java.util.stream.Stream;
  */
 public class CopilotCliParser {
 
+    /** A call to a custom-endpoint model ({@code vendor/model}). */
+    public record CustomCall(LocalDateTime timestamp, String model) {}
+
+    private final List<CustomCall> customCalls = new ArrayList<>();
+
+    /**
+     * Custom-endpoint calls seen while parsing. VSCode also logs these, so the
+     * caller can drop the duplicate log entries.
+     */
+    public List<CustomCall> customCalls() { return customCalls; }
+
     public List<CopilotRequest> parseAll(Path sessionsDir) {
         List<CopilotRequest> out = new ArrayList<>();
         if (!Files.isDirectory(sessionsDir)) return out;
@@ -93,8 +104,13 @@ public class CopilotCliParser {
 
                 if ("assistant.message".equals(type)) {
                     String id = string(data, "apiCallId");
-                    Call call = pending.computeIfAbsent(id != null ? id : "line-" + lineNo, k -> new Call());
+                    String key = id != null ? id : "line-" + lineNo;
+                    boolean firstMessage = !pending.containsKey(key);
+                    Call call = pending.computeIfAbsent(key, k -> new Call());
                     String model = string(data, "model");
+                    if (firstMessage && model != null && model.indexOf('/') >= 0) {
+                        customCalls.add(new CustomCall(ts, model.substring(model.indexOf('/') + 1)));
+                    }
                     if (model != null) call.model = model;
                     call.ts = ts;
                     call.out = Math.max(call.out, (int) number(data, "outputTokens"));

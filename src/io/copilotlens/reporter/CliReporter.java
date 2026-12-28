@@ -101,10 +101,16 @@ public class CliReporter {
         System.out.printf(Locale.ROOT, "  Request count     %,d%n", r.requestCount());
         System.out.printf(Locale.ROOT, "  Total input tok   %,d%n", r.totalInputTokens());
         System.out.printf(Locale.ROOT, "  Total output tok  %,d%n", r.totalOutputTokens());
-        System.out.printf(Locale.ROOT, "  Avg input         %,.0f tok/request%n", r.avgInputTokens());
-        System.out.printf(Locale.ROOT, "  Avg output        %,.0f tok/request%n", r.avgOutputTokens());
-        System.out.printf(Locale.ROOT, "  Max input         %,d tok%n", r.maxInputTokens());
-        System.out.printf(Locale.ROOT, "  Max output        %,d tok%n", r.maxOutputTokens());
+        System.out.println("  Avg input         " + tokens(r.avgInputTokens(), " tok/request"));
+        System.out.println("  Avg output        " + tokens(r.avgOutputTokens(), " tok/request"));
+        System.out.println("  Max input         " + tokens(r.maxInputTokens(), " tok"));
+        System.out.println("  Max output        " + tokens(r.maxOutputTokens(), " tok"));
+        int unknown = r.noneTokenRequestCount();
+        if (unknown > 0) {
+            c(GRAY, String.format(Locale.ROOT,
+                    "  %,d requests have no token data in their logs; totals exclude them.", unknown));
+            System.out.println();
+        }
         System.out.println();
 
         if (r.requestCount() > 0) {
@@ -118,6 +124,10 @@ public class CliReporter {
                 System.out.printf(Locale.ROOT, "%.1f requests/hour%n", perHour);
             }
         }
+    }
+
+    private static String tokens(double value, String unit) {
+        return value > 0 ? String.format(Locale.ROOT, "%,.0f%s", value, unit) : "unknown";
     }
 
     /** Per-model totals for the records that carry Copilot's own counters. */

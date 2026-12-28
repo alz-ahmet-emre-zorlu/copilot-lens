@@ -126,8 +126,8 @@ public class EffectivenessScorer {
             return new CategoryScore(0, 20, "Efficiency", "no requests");
         }
         // "Efficiency" proxy: fraction of requests that carry some token
-        // signal (reported or estimated), i.e. not tokenless. A 100% ratio
-        // means every request returned usable token data.
+        // signal (reported or estimated). Copilot Chat logs omit token counts,
+        // so a low share is not the user's doing and scores neutral.
         int withTokens = 0;
         for (CopilotRequest r : requests) {
             CopilotRequest.TokenSource ts = r.tokenSource() == null
@@ -143,11 +143,10 @@ public class EffectivenessScorer {
         int score;
         if (ratio >= 0.9)      score = 18;
         else if (ratio >= 0.7) score = 14;
-        else if (ratio >= 0.5) score = 10;
-        else if (ratio >= 0.3) score = 6;
-        else                   score = 3;
+        else                   score = 10;
         return new CategoryScore(score, 20, "Efficiency",
-                pct + "% of requests carried token data");
+                pct + "% of requests carried token data"
+                        + (ratio < 0.7 ? " (neutral: logs omit tokens)" : ""));
     }
 
     private CategoryScore scoreMcpUtilization(List<CopilotRequest> requests,
@@ -251,8 +250,7 @@ public class EffectivenessScorer {
             }
         }
         if (ef.score() < 15) {
-            tips.add("Many requests are returning no token data - enable verbose logging in your IDE "
-                    + "for richer analysis. See docs/LOG_ACTIVATION.md.");
+            tips.add("Copilot Chat logs omit token counts - see the Copilot CLI table for real usage.");
         }
         if (mu.score() < 15 && configuredMcps != null && !configuredMcps.isEmpty()) {
             tips.add("You have configured MCP servers that aren't being invoked. "

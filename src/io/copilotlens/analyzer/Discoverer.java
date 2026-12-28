@@ -32,6 +32,7 @@ public class Discoverer {
 
         // 1) Largest single request
         Optional<CopilotRequest> biggest = requests.stream()
+                .filter(r -> r.inputTokens() > 0)
                 .max(Comparator.comparingInt(CopilotRequest::inputTokens));
         biggest.ifPresent(r -> findings.add(new Finding(
                 "Largest single request",
@@ -73,7 +74,8 @@ public class Discoverer {
         }
 
         // 4) Average input growing too large
-        double avg = requests.stream().mapToInt(CopilotRequest::inputTokens).average().orElse(0);
+        double avg = requests.stream().mapToInt(CopilotRequest::inputTokens)
+                .filter(t -> t > 0).average().orElse(0);
         if (avg > 3000) {
             findings.add(new Finding(
                     "High average prompt size",
