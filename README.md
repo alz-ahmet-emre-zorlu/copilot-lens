@@ -1,13 +1,23 @@
 # copilot-lens
 
-GitHub Copilot token & premium usage analyzer for VSCode, IntelliJ IDEA, Cursor, and Windsurf.
+GitHub Copilot token & premium usage analyzer for VSCode, IntelliJ IDEA, Cursor, Windsurf, and Copilot CLI.
 
-RTK-style CLI: **read IDE logs, count tokens locally, show what you're spending your premium requests on.** No cloud calls, no AI service — pure local log parsing with BPE token counting.
+RTK-style CLI: **read local Copilot data, show what you're spending your tokens and premium requests on.** No cloud calls, no AI service.
+
+## Data sources
+
+| Source | Where | Tokens |
+|---|---|---|
+| Copilot CLI | `~/.copilot/session-state/*/events.jsonl` | Reported by Copilot: input, output, cache, premium requests (input and premium only after the session closes) |
+| VS Code chat | `User/workspaceStorage/*/chatSessions`, `User/globalStorage/emptyWindowChatSessions` | Output per turn; input is the last call of each turn, so the input total is a lower bound |
+| IDE logs | `log.*` globs below | Usage lines when logged, BPE count when the request body is logged, otherwise unknown |
+
+Calls found both in chat sessions or CLI sessions and in the IDE log are counted once. Requests without token data are counted but left out of token totals.
 
 ## Why
 
-- **No cloud AI dependency** — only reads IDE's own verbose logs
-- **BPE token counting** via jtokkit (OpenAI tiktoken Java port)
+- **No cloud AI dependency** — only reads files Copilot already writes on your machine
+- **BPE token counting** via jtokkit (OpenAI tiktoken Java port) where only request text is available
 - **No install of external tools** — JDK 17+ is enough
 - **Works in PowerShell and Git Bash**
 - **One-shot, watch, history, JSON export** modes
@@ -137,7 +147,7 @@ See [INSTALL.md](docs/INSTALL.md) for full setup, [USAGE.md](docs/USAGE.md) for 
 
 ## IDE Auto-Detection
 
-By default, copilot-lens finds whichever IDE log was modified most recently. No `--ide` flag needed. Force one with `--ide=vscode`, `--ide=idea`, `--ide=cursor`, or `--ide=windsurf`.
+By default, copilot-lens finds whichever IDE log was modified most recently. No `--ide` flag needed. Force one with `--ide=vscode`, `--ide=idea`, `--ide=cursor`, `--ide=windsurf`, or `--ide=cli` (Copilot CLI sessions only). In auto mode, CLI sessions are always included, and VS Code chat sessions are included unless `--log` is given.
 
 ## Configuration
 
@@ -149,7 +159,8 @@ log.idea=${LOCALAPPDATA}/JetBrains/**/log/idea.log
 log.cursor=${APPDATA}/Cursor/logs/**/output_logging*.log
 log.windsurf=${APPDATA}/Windsurf/logs/**/output_logging*.log
 cache.enabled=true
-state.enabled=true
+cli.enabled=true
+chatsession.enabled=true
 ```
 
 `init` only writes the project-level file. `~/.copilot-lens/config.properties` is a fallback consulted when no project config exists; it is never created or modified by `init`.
@@ -178,12 +189,14 @@ copilot-lens/
 │   │   ├── LogParser.java          Interface
 │   │   ├── VsCodeParser.java       JSON log format
 │   │   ├── VsCodeForkParser.java   Cursor / Windsurf (VSCode fork)
-│   │   └── IntelliJParser.java     Plain-text log format
+│   │   ├── IntelliJParser.java     Plain-text log format
+│   │   ├── CopilotCliParser.java   Copilot CLI events.jsonl
+│   │   └── VsCodeChatParser.java   VS Code chat sessions
 │   ├── analyzer/
 │   │   ├── TokenCounter.java       BPE token counting (jtokkit)
 │   │   ├── StatsAggregator.java    Summary statistics
 │   │   ├── Discoverer.java         Optimization findings
-│   │   └── IncrementalState.java   File offset cache
+│   │   └── LogCache.java           Parsed results per unchanged file
 │   ├── reporter/
 │   │   ├── CliReporter.java        Terminal output (ANSI)
 │   │   ├── HtmlReporter.java       HTML report

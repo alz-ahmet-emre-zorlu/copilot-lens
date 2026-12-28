@@ -173,7 +173,7 @@ Equivalent to the old `./install.sh`, but goes through the standard wrapper so o
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--ide=vscode\|idea\|auto` | `auto` | Which IDE log to use (auto = most recent) |
+| `--ide=vscode\|idea\|cursor\|windsurf\|cli\|auto` | `auto` | Data source (auto = latest IDE log plus CLI and VS Code chat sessions) |
 | `--log=<path>` | (auto) | Manual log file path |
 | `--period=daily\|weekly\|monthly` | `daily` | Trend grouping (used by `trend`) |
 | `--days=N` | `30` | How many recent buckets to show (used by `trend`) |
@@ -189,9 +189,13 @@ Edit `./config.properties` in the project root:
 log.vscode=${APPDATA}/Code/logs/**/output_logging*.log
 log.idea=${LOCALAPPDATA}/JetBrains/**/log/idea.log
 
-# State & cache
+# Cache
 state.dir=${HOME}/.copilot-lens
 cache.enabled=true
+
+# Copilot CLI and VS Code chat sessions
+cli.enabled=true
+chatsession.enabled=true
 ```
 
 Lookup order (highest priority first):
@@ -202,15 +206,9 @@ Lookup order (highest priority first):
 
 > **Note:** environment variable override requires shell env-var support. If your environment blocks setting env vars, edit `config.properties` directly — it serves the same purpose.
 
-## Incremental Scanning
+## Parse Cache
 
-By default, copilot-lens remembers which bytes of the log file it has already read:
-
-- **First run**: full parse, results saved to `~/.copilot-lens/cache.json`
-- **Subsequent runs**: only reads new bytes appended since last run
-- **Log rotated/truncated** (size shrinks): detects and re-reads from 0
-
-Disable with `cache.enabled=false` in `config.properties`.
+Parsed log and chat session files are cached in `~/.copilot-lens/cache.json`; a file is parsed again only when its size or modification time changes. Disable with `cache.enabled=false` in `config.properties`.
 
 ## Enabling Verbose Logs
 

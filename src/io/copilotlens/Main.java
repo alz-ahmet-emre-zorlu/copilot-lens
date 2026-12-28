@@ -699,7 +699,7 @@ public class Main {
               export sft       OpenAI chat-format JSONL (Windows only)
 
             Options:
-              --ide=vscode|idea|cursor|windsurf|auto   IDE selection (default: auto)
+              --ide=vscode|idea|cursor|windsurf|cli|auto   IDE selection (default: auto)
               --log=<path>             Manual log file
               --period=daily|weekly|monthly   Trend grouping (default: daily)
               --days=N                 How many recent buckets to show (default: 30)

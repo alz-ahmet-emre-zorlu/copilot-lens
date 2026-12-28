@@ -92,8 +92,7 @@ The installed copy looks for `lib/` next to itself or above the current director
 | `./build.sh` | `out/` | Compiled `.class` files |
 | `copilot-lens init` | `config.properties` | Project-level config (idempotent) |
 | `./copilot-lens.sh install` | `~/.local/bin/copilot-lens` | Wrapper copy |
-| `copilot-lens` (run) | `~/.copilot-lens/state.json` | Per-file byte offset (incremental) |
-| `copilot-lens` (run) | `~/.copilot-lens/cache.json` | Cached parsed requests |
+| `copilot-lens` (run) | `~/.copilot-lens/cache.json` | Parsed requests per file, including chat prompt/response text |
 | `copilot-lens snapshot` | `~/.copilot-lens/snapshots/YYYY-MM-DD.json` | Daily totals (atomic write) |
 | `copilot-lens report` | `<cwd>/copilot-lens-report.html` | HTML report (explicit) |
 | `copilot-lens export json` | `<cwd>/copilot-lens-export.json` | JSON export (explicit) |
@@ -118,7 +117,7 @@ cd /d/fe-workspace/copilot-lens
 To clear cached state (forces a full re-parse on next run):
 
 ```bash
-rm ~/.copilot-lens/state.json ~/.copilot-lens/cache.json
+rm ~/.copilot-lens/cache.json
 ```
 
 ## Troubleshooting
@@ -152,7 +151,7 @@ Fixed in `build.sh` — the jar is downloaded as `.download` then atomically ren
 
 ## Platform Notes
 
-`copilot-lens` is **Windows-first** because the VSCode chat-session reader (`chatsession.enabled=true`) reads from `%APPDATA%\Code\User\workspaceStorage\*\state.vscdb` — a Windows-only path. Other commands run anywhere JDK 17 is installed.
+`copilot-lens` is **Windows-first** because the VSCode chat-session reader (`chatsession.enabled=true`) reads from `%APPDATA%\Code\User` (`workspaceStorage\*\chatSessions` and `globalStorage\emptyWindowChatSessions`) — a Windows-only path. Other commands run anywhere JDK 17 is installed.
 
 | Command | Windows | macOS / Linux | Notes |
 |---------|---------|---------------|-------|
